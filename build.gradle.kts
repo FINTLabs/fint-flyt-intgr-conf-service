@@ -103,7 +103,7 @@ dependencies {
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
-    testImplementation("no.novari:flyt-catalog-contract-fixtures:1.1.0")
+    testImplementation("no.novari:flyt-catalog-contract-fixtures:2.0.0")
     testImplementation("org.mockito.kotlin:mockito-kotlin:6.4.0")
     testImplementation("org.springframework.kafka:spring-kafka-test")
     testImplementation("org.springframework.security:spring-security-core")
