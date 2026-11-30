@@ -257,7 +257,8 @@ class ApplicationTest : CatalogIntegrationTest() {
         "test-no.flyt.request.metadata.by.metadata-id",
         "test-no.flyt.request.instance-metadata.by.metadata-id",
         "test-no.flyt.request.value-converting.by.value-converting-id",
-        "test-no.flyt.request.integration.by.source-application-id-and-source-application-integration-id",
+        // integration.by.source-application-id-and-source-application-integration-id is still answered by the
+        // legacy package for altinn-gateway, digisak-gateway and vigo-gateway. Add it back with FFS-2400.
         "test-no.flyt.request.active-configuration-id.by.integration-id",
         "test-no.flyt.request.mapping.by.configuration-id",
     )
