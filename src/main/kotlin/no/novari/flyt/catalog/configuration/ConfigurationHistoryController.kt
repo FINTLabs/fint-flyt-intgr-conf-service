@@ -19,15 +19,18 @@ import org.springframework.web.server.ResponseStatusException
 class ConfigurationHistoryController(
     private val configurationRepository: ConfigurationRepository,
     private val configurationAccess: ConfigurationAccess,
-    historyService: ConfigurationHistoryService,
-) : HistoryControllerSupport<Configuration, Long, ConfigurationSnapshot>(historyService) {
+    private val configurationHistoryService: ConfigurationHistoryService,
+) : HistoryControllerSupport<Configuration, Long, ConfigurationSnapshot>(configurationHistoryService) {
     public override fun checkAccess(
         authentication: Authentication,
         id: Long,
     ) {
-        val configuration =
-            configurationRepository.findByIdOrNull(id) ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-        configurationAccess.checkAccessToIntegration(checkNotNull(configuration.integrationId))
+        // Envers keeps the history of a deleted configuration, so its integration is read from there.
+        val integrationId =
+            configurationRepository.findByIdOrNull(id)?.integrationId
+                ?: configurationHistoryService.findAuditedIntegrationId(id)
+                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+        configurationAccess.checkAccessToIntegration(integrationId)
     }
 
     // The audited configuration has no source application, so the history is filtered on its integration.
