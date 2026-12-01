@@ -15,10 +15,12 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -33,6 +35,7 @@ import java.net.InetSocketAddress
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.sql.DataSource
 
 /**
  * Runs the frontend's route, `/api/intern`, through the real user chain from flyt-security-starter and the real
@@ -59,6 +62,10 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     @Autowired
     private lateinit var configurationRepository: ConfigurationRepository
 
+    @Autowired
+    @Qualifier("integrationDataSource")
+    private lateinit var integrationDataSource: DataSource
+
     private val savedConfigurations = mutableListOf<Configuration>()
 
     @MockitoBean
@@ -77,7 +84,8 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     fun tearDown() {
         configurationRepository.deleteAll(savedConfigurations.filter { configurationRepository.existsById(it.id!!) })
         savedConfigurations.clear()
-        integrationRepository.deleteAll(saved)
+        // With SQL, since JPA cannot load an integration whose source application is NULL.
+        saved.forEach { JdbcTemplate(integrationDataSource).update("delete from integration where id = ?", it.id) }
         saved.clear()
     }
 
@@ -179,6 +187,46 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         assertThat(deleted).isEqualTo(HttpStatus.FORBIDDEN)
         assertThat(configurationRepository.existsById(other.id!!)).isTrue()
     }
+
+    @Test
+    fun `gives 403 when the configuration's source application cannot be determined (FFS-2431)`() {
+        // The entity requires a source application, but the column allows NULL, as in older data.
+        val withoutSourceApplication = integration(OTHER_SOURCE_APPLICATION_ID).also { saved += it }
+        JdbcTemplate(integrationDataSource)
+            .update("update integration set source_application_id = null where id = ?", withoutSourceApplication.id)
+        val orphan = configuration(integrationId = Long.MAX_VALUE)
+        val unowned = configuration(integrationId = withoutSourceApplication.id)
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertThat(get("/api/intern/konfigurasjoner/${orphan.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(get("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(delete("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(configurationRepository.existsById(unowned.id!!)).isTrue()
+    }
+
+    @Test
+    fun `shows the history of a deleted configuration to a user with access (FFS-2431)`() {
+        val (own, _) = configurations()
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertThat(delete("/api/intern/konfigurasjoner/${own.id}")).isEqualTo(HttpStatus.NO_CONTENT)
+        assertThat(get("/api/intern/konfigurasjoner/${own.id}/history?page=0&size=20")).isEqualTo(HttpStatus.OK)
+    }
+
+    private fun configuration(integrationId: Long?): Configuration =
+        configurationRepository
+            .save(Configuration(integrationId = integrationId, integrationMetadataId = 1L, mapping = ObjectMapping()))
+            .also { savedConfigurations += it }
+
+    private fun delete(path: String): HttpStatusCode =
+        client()
+            .delete()
+            .uri(path)
+            .headers { it.setBearerAuth("token") }
+            .exchange { _, response -> response.statusCode }
+            ?: error("Expected an HTTP status from the internal API")
 
     /** One configuration in the accessible source application's integration, one in the other's. */
     private fun configurations(): Pair<Configuration, Configuration> {
