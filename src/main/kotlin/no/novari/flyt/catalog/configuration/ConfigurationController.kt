@@ -119,7 +119,7 @@ class ConfigurationController(
     fun postConfiguration(
         @RequestBody configurationDto: ConfigurationDto,
     ): ConfigurationDto {
-        configurationAccess.checkAccessToIntegration(requireNotNull(configurationDto.integrationId))
+        configurationAccess.checkAccessToNewConfiguration(requireNotNull(configurationDto.integrationId))
         validateBeanConstraints(
             requireNotNull(configurationDto.integrationId),
             requireNotNull(configurationDto.integrationMetadataId),
