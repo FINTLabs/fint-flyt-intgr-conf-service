@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.readValue
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * The Kafka request/reply from fint-kafka, kept for altinn-gateway, digisak-gateway and vigo-gateway, which still ask
@@ -61,7 +62,8 @@ class LegacyIntegrationReplier(
                     )
                 }
             }
-        kafkaTemplate.send(replyTo(request, integration))
+        // Wait for Kafka, so a failed reply goes to the listener's error handling instead of the request being acknowledged.
+        kafkaTemplate.send(replyTo(request, integration)).get(REPLY_SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 
     private data class IntegrationRequest(
@@ -83,3 +85,5 @@ internal fun replyTo(
     ).apply {
         headers().add(KafkaHeaders.CORRELATION_ID, request.headers().lastHeader(KafkaHeaders.CORRELATION_ID).value())
     }
+
+private const val REPLY_SEND_TIMEOUT_SECONDS = 10L
