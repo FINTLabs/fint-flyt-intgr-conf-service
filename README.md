@@ -58,6 +58,8 @@ Integration sin persistence unit har Hibernates bean-validering ved lagring slå
   `novari.flyt.security.user.audience` (fra secreten `fint-flyt-auth-forward-sso`), og organisasjonen må være
   tenanten eller en operatør. Tilgang per kildeapplikasjon sjekkes i `AuthorizationService`, som spør
   authorization-service gjennom `FlytAccess` én gang per request. 403-meldingen er den samme som før.
+  En konfigurasjon har ikke kildeapplikasjon selv, så `ConfigurationAccess` sjekker kildeapplikasjonen til
+  integrasjonen den tilhører, både for oppslag, endring, sletting, lister og historikk (FFS-2431).
 - `/api/intern-klient/**` er for andre FLYT-tjenester (se under).
 - `/actuator/health/**`, `/actuator/prometheus` og Swagger-stiene i `novari.flyt.security.public-paths` er
   åpne. Resten gir 401.
@@ -214,6 +216,19 @@ Dokumentasjonen er da tilgjengelig på:
 
 Dokumentasjonen krever ikke bearer-token over port-forward. Kall mot det dokumenterte interne
 API-et krever fortsatt gyldig JWT.
+
+## Kontrakttester
+
+`src/test/resources/catalog-contract-fixtures` fastholder HTTP-kontrakten per domene (`configuration`,
+`discovery`, `integration` og `value-converting`) og hendelsen `integration-metadata-received`. En HTTP-fixture er
+en request og forventet respons i JSON, og `*HttpContractTest` kjører alle fixturene i domenet mot kontrolleren.
+En ny fixture uten oppsett i testen feiler. Kafka-fixturen er én innkommende hendelse, og
+`IntegrationMetadataKafkaContractTest` leser den slik tjenesten gjør.
+
+`src/test/resources/internal-client-responses` er hele svarene fra lesendepunktene i internklient-API-et, med samme
+form som Kafka-svarene de erstattet. `*InternalClientControllerTest` sammenligner strengt, så et felt som forsvinner
+eller får nytt navn, feiler. Fixturene og runnerne lå før i biblioteket
+`flyt-catalog-contract-fixtures`, som ble laget da fire tjenester ble slått sammen til denne.
 
 ## Kjøre lokalt
 
