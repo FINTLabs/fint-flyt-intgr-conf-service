@@ -2,6 +2,7 @@ package no.novari.flyt.catalog
 
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.runApplication
+import org.springframework.scheduling.annotation.EnableScheduling
 
 /**
  * `flyt-web-resource-server` og `no.novari:kafka` registrerer bare en del av bønnene sine gjennom
@@ -17,6 +18,7 @@ import org.springframework.boot.runApplication
         "no.novari.kafka",
     ],
 )
+@EnableScheduling
 class Application
 
 fun main(args: Array<String>) {
