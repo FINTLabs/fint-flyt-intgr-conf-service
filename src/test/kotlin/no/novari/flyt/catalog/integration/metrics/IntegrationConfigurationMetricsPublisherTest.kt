@@ -9,6 +9,9 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullAndEmptySource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 
@@ -39,7 +42,11 @@ class IntegrationConfigurationMetricsPublisherTest {
             ),
         )
         whenever(metadataRepository.findAllWithLatestVersionsForSourceApplications(setOf(3L, 4L))).thenReturn(
-            listOf(metadata("3333", "Kirkebevaringsfondet"), metadata("KBF", "Kirkebevaringsfondet")),
+            listOf(
+                metadata(3L, "3333", "Kirkebevaringsfondet"),
+                metadata(3L, "KBF", "Kirkebevaringsfondet"),
+                metadata(4L, "KBF", "Kulturminnearkiv"),
+            ),
         )
 
         publisher.refreshMetrics()
@@ -51,11 +58,12 @@ class IntegrationConfigurationMetricsPublisherTest {
         assertEquals(1.0, gauges.getValue("3").value())
         assertEquals("ra.no", gauges.getValue("1").id.getTag("org_id"))
         assertEquals("3", gauges.getValue("1").id.getTag("sourceapplication_id"))
+        assertEquals("4", gauges.getValue("3").id.getTag("sourceapplication_id"))
         assertEquals("3333", gauges.getValue("1").id.getTag("sourceapplication_integration_id"))
         assertEquals("KBF", gauges.getValue("2").id.getTag("sourceapplication_integration_id"))
         assertEquals("Kirkebevaringsfondet", gauges.getValue("1").id.getTag("integration_name"))
         assertEquals("Kirkebevaringsfondet", gauges.getValue("2").id.getTag("integration_name"))
-        assertEquals("KBF", gauges.getValue("3").id.getTag("integration_name"))
+        assertEquals("Kulturminnearkiv", gauges.getValue("3").id.getTag("integration_name"))
     }
 
     @Test
@@ -76,6 +84,42 @@ class IntegrationConfigurationMetricsPublisherTest {
     }
 
     @Test
+    fun `skips integrations without an internal ID or source application ID`() {
+        whenever(integrationRepository.findAll()).thenReturn(
+            listOf(
+                Integration(sourceApplicationId = 3L, sourceApplicationIntegrationId = "missing-id"),
+                Integration(id = 2L, sourceApplicationIntegrationId = "missing-source"),
+                Integration(id = 3L, sourceApplicationId = 3L, sourceApplicationIntegrationId = "KBF"),
+            ),
+        )
+        whenever(metadataRepository.findAllWithLatestVersionsForSourceApplications(setOf(3L))).thenReturn(emptyList())
+
+        publisher.refreshMetrics()
+
+        val gauge = registry.find(METRIC).gauges().single()
+        assertEquals("3", gauge.id.getTag("integration_id"))
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = [" "])
+    fun `uses the internal ID as display name when the source integration ID is blank`(sourceIntegrationId: String?) {
+        val integration =
+            Integration(
+                id = 42L,
+                sourceApplicationId = 3L,
+                sourceApplicationIntegrationId = sourceIntegrationId,
+            )
+        whenever(integrationRepository.findAll()).thenReturn(listOf(integration))
+        whenever(metadataRepository.findAllWithLatestVersionsForSourceApplications(setOf(3L))).thenReturn(emptyList())
+
+        publisher.refreshMetrics()
+
+        val gauge = registry.get(METRIC).tag("integration_id", "42").gauge()
+        assertEquals("42", gauge.id.getTag("integration_name"))
+    }
+
+    @Test
     fun `updates published values and removes stale names and integrations`() {
         val integration = Integration(id = 1L, sourceApplicationId = 3L, sourceApplicationIntegrationId = "KBF")
         whenever(integrationRepository.findAll()).thenReturn(listOf(integration))
@@ -88,7 +132,7 @@ class IntegrationConfigurationMetricsPublisherTest {
         assertEquals(1.0, activeGauge.value())
 
         whenever(metadataRepository.findAllWithLatestVersionsForSourceApplications(setOf(3L))).thenReturn(
-            listOf(metadata("KBF", "Kirkebevaringsfondet")),
+            listOf(metadata(3L, "KBF", "Kirkebevaringsfondet")),
         )
         publisher.refreshMetrics()
         assertNull(registry.find(METRIC).tag("integration_name", "KBF").gauge())
@@ -101,11 +145,12 @@ class IntegrationConfigurationMetricsPublisherTest {
     }
 
     private fun metadata(
+        sourceApplicationId: Long,
         sourceApplicationIntegrationId: String,
         name: String,
     ): IntegrationMetadata =
         IntegrationMetadata(
-            sourceApplicationId = 3L,
+            sourceApplicationId = sourceApplicationId,
             sourceApplicationIntegrationId = sourceApplicationIntegrationId,
             integrationDisplayName = name,
         )
