@@ -1,6 +1,9 @@
 package no.novari.flyt.catalog
 
 import com.sun.net.httpserver.HttpServer
+import no.novari.flyt.catalog.configuration.ConfigurationRepository
+import no.novari.flyt.catalog.configuration.model.configuration.entities.Configuration
+import no.novari.flyt.catalog.configuration.model.configuration.entities.ObjectMapping
 import no.novari.flyt.catalog.integration.api.dto.IntegrationDto
 import no.novari.flyt.catalog.integration.persistence.IntegrationRepository
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
@@ -12,10 +15,12 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -24,11 +29,13 @@ import org.springframework.test.context.TestPropertySource
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
+import tools.jackson.databind.JsonNode
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.sql.DataSource
 
 /**
  * Runs the frontend's route, `/api/intern`, through the real user chain from flyt-security-starter and the real
@@ -52,6 +59,15 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     @Autowired
     private lateinit var integrationRepository: IntegrationRepository
 
+    @Autowired
+    private lateinit var configurationRepository: ConfigurationRepository
+
+    @Autowired
+    @Qualifier("integrationDataSource")
+    private lateinit var integrationDataSource: DataSource
+
+    private val savedConfigurations = mutableListOf<Configuration>()
+
     @MockitoBean
     lateinit var jwtDecoder: JwtDecoder
 
@@ -66,7 +82,10 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
 
     @AfterEach
     fun tearDown() {
-        integrationRepository.deleteAll(saved)
+        configurationRepository.deleteAll(savedConfigurations.filter { configurationRepository.existsById(it.id!!) })
+        savedConfigurations.clear()
+        // With SQL, since JPA cannot load an integration whose source application is NULL.
+        saved.forEach { JdbcTemplate(integrationDataSource).update("delete from integration where id = ?", it.id) }
         saved.clear()
     }
 
@@ -120,6 +139,107 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         givenUserToken(organizationId = "other.no")
 
         assertThat(get("/api/intern/integrasjoner")).isEqualTo(HttpStatus.UNAUTHORIZED)
+    }
+
+    @Test
+    fun `lists and shows the history of only configurations in the user's integrations (FFS-2431)`() {
+        val (own, other) = configurations()
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        val listed =
+            client()
+                .get()
+                .uri("/api/intern/konfigurasjoner?side=0&antall=1000&sorteringFelt=id&sorteringRetning=ASC")
+                .headers { it.setBearerAuth("token") }
+                .retrieve()
+                .body<JsonNode>()
+        val listedIds = requireNotNull(listed)["content"].values().map { it["id"].asLong() }
+        assertThat(listedIds).contains(own.id).doesNotContain(other.id)
+
+        val history =
+            client()
+                .get()
+                .uri("/api/intern/konfigurasjoner/history?page=0&size=1000")
+                .headers { it.setBearerAuth("token") }
+                .retrieve()
+                .body<JsonNode>()
+        val historyIntegrationIds =
+            requireNotNull(history)["content"].values().map { it["snapshot"]["integrationId"].asLong() }
+        assertThat(historyIntegrationIds).contains(own.integrationId).doesNotContain(other.integrationId)
+    }
+
+    @Test
+    fun `gives 403 for a configuration in another source application and deletes nothing (FFS-2431)`() {
+        val (_, other) = configurations()
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertThat(get("/api/intern/konfigurasjoner/${other.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(get("/api/intern/konfigurasjoner/${other.id}/history?page=0&size=20"))
+            .isEqualTo(HttpStatus.FORBIDDEN)
+        val deleted =
+            client()
+                .delete()
+                .uri("/api/intern/konfigurasjoner/${other.id}")
+                .headers { it.setBearerAuth("token") }
+                .exchange { _, response -> response.statusCode }
+        assertThat(deleted).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(configurationRepository.existsById(other.id!!)).isTrue()
+    }
+
+    @Test
+    fun `gives 403 when the configuration's source application cannot be determined (FFS-2431)`() {
+        // The entity requires a source application, but the column allows NULL, as in older data.
+        val withoutSourceApplication = integration(OTHER_SOURCE_APPLICATION_ID).also { saved += it }
+        JdbcTemplate(integrationDataSource)
+            .update("update integration set source_application_id = null where id = ?", withoutSourceApplication.id)
+        val orphan = configuration(integrationId = Long.MAX_VALUE)
+        val unowned = configuration(integrationId = withoutSourceApplication.id)
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertThat(get("/api/intern/konfigurasjoner/${orphan.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(get("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(delete("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(configurationRepository.existsById(unowned.id!!)).isTrue()
+    }
+
+    @Test
+    fun `shows the history of a deleted configuration to a user with access (FFS-2431)`() {
+        val (own, _) = configurations()
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertThat(delete("/api/intern/konfigurasjoner/${own.id}")).isEqualTo(HttpStatus.NO_CONTENT)
+        assertThat(get("/api/intern/konfigurasjoner/${own.id}/history?page=0&size=20")).isEqualTo(HttpStatus.OK)
+    }
+
+    private fun configuration(integrationId: Long?): Configuration =
+        configurationRepository
+            .save(Configuration(integrationId = integrationId, integrationMetadataId = 1L, mapping = ObjectMapping()))
+            .also { savedConfigurations += it }
+
+    private fun delete(path: String): HttpStatusCode =
+        client()
+            .delete()
+            .uri(path)
+            .headers { it.setBearerAuth("token") }
+            .exchange { _, response -> response.statusCode }
+            ?: error("Expected an HTTP status from the internal API")
+
+    /** One configuration in the accessible source application's integration, one in the other's. */
+    private fun configurations(): Pair<Configuration, Configuration> {
+        val own =
+            configurationRepository.save(
+                Configuration(integrationId = saved.first().id, integrationMetadataId = 1L, mapping = ObjectMapping()),
+            )
+        val other =
+            configurationRepository.save(
+                Configuration(integrationId = saved.last().id, integrationMetadataId = 1L, mapping = ObjectMapping()),
+            )
+        savedConfigurations += listOf(own, other)
+        return own to other
     }
 
     @Test
