@@ -23,7 +23,7 @@ class IntegrationConfigurationMetricsPublisher(
     private val activeGauge =
         MultiGauge
             .builder("flyt.integration.configuration.active")
-            .description("Integration configuration state (1 = active, 0 = deactivated).")
+            .description("Integration configuration state (1 = active, 0 = not active).")
             .register(meterRegistry)
 
     @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
@@ -46,7 +46,10 @@ class IntegrationConfigurationMetricsPublisher(
             integrations.mapNotNull { integration ->
                 val id = integration.id ?: return@mapNotNull null
                 val sourceApplicationId = integration.sourceApplicationId ?: return@mapNotNull null
-                val state = integration.state ?: return@mapNotNull null
+                val state = integration.state
+                if (state == null) {
+                    logger.warn { "Integration $id has no configuration state and is reported as not active" }
+                }
                 val sourceApplicationIntegrationId = integration.sourceApplicationIntegrationId.orEmpty()
                 val displayName =
                     displayNames[sourceApplicationId to sourceApplicationIntegrationId]?.takeIf { it.isNotBlank() }
@@ -71,7 +74,7 @@ class IntegrationConfigurationMetricsPublisher(
 
         if (rows.size != integrations.size) {
             val skippedCount = integrations.size - rows.size
-            logger.warn { "Skipped $skippedCount integrations with missing IDs or configuration state" }
+            logger.warn { "Skipped $skippedCount integrations with missing IDs" }
         }
         activeGauge.register(rows, true)
     }

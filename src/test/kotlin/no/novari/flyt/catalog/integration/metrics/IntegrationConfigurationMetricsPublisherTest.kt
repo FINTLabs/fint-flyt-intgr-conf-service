@@ -59,6 +59,23 @@ class IntegrationConfigurationMetricsPublisherTest {
     }
 
     @Test
+    fun `publishes integrations without a configuration state as not active`() {
+        val integration =
+            Integration(id = 1L, sourceApplicationId = 3L, sourceApplicationIntegrationId = "KBF", state = null)
+        whenever(integrationRepository.findAll()).thenReturn(listOf(integration))
+        whenever(metadataRepository.findAllWithLatestVersionsForSourceApplications(setOf(3L))).thenReturn(emptyList())
+
+        publisher.refreshMetrics()
+
+        val gauge =
+            registry
+                .get(METRIC)
+                .tags("org_id", "ra.no", "sourceapplication_id", "3", "integration_id", "1")
+                .gauge()
+        assertEquals(0.0, gauge.value())
+    }
+
+    @Test
     fun `updates published values and removes stale names and integrations`() {
         val integration = Integration(id = 1L, sourceApplicationId = 3L, sourceApplicationIntegrationId = "KBF")
         whenever(integrationRepository.findAll()).thenReturn(listOf(integration))
