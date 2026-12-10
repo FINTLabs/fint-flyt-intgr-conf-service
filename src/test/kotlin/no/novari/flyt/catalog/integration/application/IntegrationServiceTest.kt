@@ -19,7 +19,9 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
+import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Pageable
+import org.springframework.data.domain.Sort
 import java.util.Optional
 
 @ExtendWith(MockitoExtension::class)
@@ -76,6 +78,40 @@ class IntegrationServiceTest {
 
         assertEquals(1, result.totalElements)
         assertEquals(1L, result.content.single().id)
+    }
+
+    @Test
+    fun `sorts by displayed destination and then id before taking a page`() {
+        val ids = setOf(1L)
+        val integrations =
+            listOf(
+                Integration(
+                    id = 1L,
+                    sourceApplicationId = 1L,
+                    sourceApplicationIntegrationId = "1",
+                    destination = "other",
+                ),
+                Integration(
+                    id = 2L,
+                    sourceApplicationId = 1L,
+                    sourceApplicationIntegrationId = "2",
+                    destination = "fylkesrad",
+                ),
+                Integration(
+                    id = 3L,
+                    sourceApplicationId = 1L,
+                    sourceApplicationIntegrationId = "3",
+                    destination = "fylkesrad",
+                ),
+            )
+        whenever(integrationRepository.findIntegrationsBySourceApplicationIdIn(ids, Pageable.unpaged()))
+            .thenReturn(PageImpl(integrations))
+        val sort = Sort.by(Sort.Order.asc("destinationLabel"), Sort.Order.desc("id"))
+
+        val result = integrationService.findAllBySourceApplicationIds(ids, PageRequest.of(1, 1, sort), null)
+
+        assertEquals(2L, result.content.single().id)
+        assertEquals(3L, result.totalElements)
     }
 
     @Test

@@ -114,6 +114,34 @@ class IntegrationHttpContractTest {
     }
 
     @Test
+    fun `binds repeated sort criteria in priority order`() {
+        val ids = setOf(1L)
+        val sort = Sort.by(Sort.Order.desc("integrationName"), Sort.Order.asc("state"), Sort.Order.asc("id"))
+        val pageable = PageRequest.of(0, 50, sort)
+        stubAuthorizedSourceApplicationIds()
+        whenever(integrationService.findAllBySourceApplicationIds(ids, pageable, null))
+            .thenReturn(PageImpl(listOf(integration()), pageable, 1))
+
+        mockMvc
+            .perform(
+                get("/api/intern/integrasjoner")
+                    .param("side", "0")
+                    .param("sort", "integrationName:DESC", "state:ASC"),
+            ).andExpect(status().isOk)
+
+        verify(integrationService).findAllBySourceApplicationIds(ids, pageable, null)
+    }
+
+    @Test
+    fun `rejects sort fields outside the allowlist`() {
+        stubAuthorizedSourceApplicationIds()
+
+        mockMvc
+            .perform(get("/api/intern/integrasjoner").param("side", "0").param("sort", "lastModifiedByUserId:ASC"))
+            .andExpect(status().isBadRequest)
+    }
+
+    @Test
     fun `defaults to 50 integrations and uses standard sorting when sort parameters are omitted`() {
         val ids = setOf(1L)
         val pageable = PageRequest.of(0, 50)

@@ -12,6 +12,7 @@ import no.novari.flyt.catalog.integration.api.dto.IntegrationPageResponse
 import no.novari.flyt.catalog.integration.api.dto.IntegrationPatchDto
 import no.novari.flyt.catalog.integration.api.dto.IntegrationPostDto
 import no.novari.flyt.catalog.integration.application.IntegrationService
+import no.novari.flyt.catalog.integration.application.IntegrationService.Companion.INTEGRATION_SORT_FIELDS
 import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidationService
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
 import no.novari.flyt.catalog.integration.web.ConflictException
@@ -21,6 +22,7 @@ import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.security.UrlPaths.INTERNAL_API
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
 
 @RestController
 @RequestMapping("$INTERNAL_API/integrasjoner")
@@ -69,14 +72,17 @@ class IntegrationController(
         @RequestParam(required = false) sourceApplicationIds: Set<Long>? = null,
         @Parameter(description = "Filter by integration state. Omit to include both states.")
         @RequestParam(required = false) state: Integration.State? = null,
+        @Parameter(description = "Repeatable field:direction criteria in priority order.")
+        @RequestParam(name = "sort", required = false) criteria: List<String>? = null,
     ): IntegrationPageResponse {
         val authorizedIds =
             resolveAuthorizedSourceApplicationIds(sourceApplicationIds.orEmpty() + setOfNotNull(sourceApplicationId))
         val sort =
-            sortProperty?.takeIf { it.isNotBlank() }?.let { property ->
-                val requestedSort = Sort.by(sortDirection, property)
-                if (property == "id") requestedSort else requestedSort.and(Sort.by("id"))
-            } ?: Sort.unsorted()
+            parseSort(criteria)
+                ?: sortProperty?.takeIf { it.isNotBlank() }?.let { property ->
+                    val requestedSort = Sort.by(sortDirection, property)
+                    if (property == "id") requestedSort else requestedSort.and(Sort.by("id"))
+                } ?: Sort.unsorted()
         val pageRequest = PageRequest.of(page, size, sort)
         val integrations = integrationService.findAllBySourceApplicationIds(authorizedIds, pageRequest, state)
         return IntegrationPageResponse(
@@ -84,6 +90,24 @@ class IntegrationController(
             totalElements = integrations.totalElements,
             totalPages = integrations.totalPages,
         )
+    }
+
+    private fun parseSort(criteria: List<String>?): Sort? {
+        if (criteria.isNullOrEmpty()) return null
+
+        val orders =
+            criteria.map { criterion ->
+                val field = criterion.substringBefore(':')
+                val direction = Sort.Direction.fromOptionalString(criterion.substringAfter(':', "")).orElse(null)
+                if (field !in INTEGRATION_SORT_FIELDS || direction == null) {
+                    throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sort criterion")
+                }
+                Sort.Order(direction, field)
+            }
+        if (orders.distinctBy { it.property }.size != orders.size) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Sort fields must be unique")
+        }
+        return Sort.by(if (orders.any { it.property == "id" }) orders else orders + Sort.Order.asc("id"))
     }
 
     @GetMapping("{integrationId}")
