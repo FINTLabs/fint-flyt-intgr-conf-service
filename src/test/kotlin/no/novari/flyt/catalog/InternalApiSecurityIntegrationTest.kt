@@ -4,9 +4,13 @@ import com.sun.net.httpserver.HttpServer
 import no.novari.flyt.catalog.configuration.ConfigurationRepository
 import no.novari.flyt.catalog.configuration.model.configuration.entities.Configuration
 import no.novari.flyt.catalog.configuration.model.configuration.entities.ObjectMapping
+import no.novari.flyt.catalog.discovery.IntegrationMetadataRepository
+import no.novari.flyt.catalog.discovery.model.entities.IntegrationMetadata
 import no.novari.flyt.catalog.integration.api.dto.IntegrationDto
+import no.novari.flyt.catalog.integration.api.dto.IntegrationPageResponse
 import no.novari.flyt.catalog.integration.persistence.IntegrationRepository
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
+import no.novari.flyt.security.SourceApplication
 import no.novari.flyt.security.UserRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -63,10 +67,14 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     private lateinit var configurationRepository: ConfigurationRepository
 
     @Autowired
+    private lateinit var integrationMetadataRepository: IntegrationMetadataRepository
+
+    @Autowired
     @Qualifier("integrationDataSource")
     private lateinit var integrationDataSource: DataSource
 
     private val savedConfigurations = mutableListOf<Configuration>()
+    private val savedMetadataIds = mutableListOf<Long>()
 
     @MockitoBean
     lateinit var jwtDecoder: JwtDecoder
@@ -84,6 +92,8 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     fun tearDown() {
         configurationRepository.deleteAll(savedConfigurations.filter { configurationRepository.existsById(it.id!!) })
         savedConfigurations.clear()
+        integrationMetadataRepository.deleteAllByIdInBatch(savedMetadataIds)
+        savedMetadataIds.clear()
         // With SQL, since JPA cannot load an integration whose source application is NULL.
         saved.forEach { JdbcTemplate(integrationDataSource).update("delete from integration where id = ?", it.id) }
         saved.clear()
@@ -108,6 +118,102 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         assertThat(lookup.path)
             .isEqualTo("/api/intern-klient/authorization/users/$objectIdentifier/source-application-ids")
         assertThat(lookup.authorization).isEqualTo("Bearer $INTERNAL_TOKEN")
+    }
+
+    @Test
+    fun `filters by source applications and state before fetching pages`() {
+        val requestedIds = listOf(ACCESSIBLE_SOURCE_APPLICATION_ID, OTHER_SOURCE_APPLICATION_ID)
+        val unselectedId = 9003L
+        val expectedIds = saved.map { it.id }
+        saved += integration(ACCESSIBLE_SOURCE_APPLICATION_ID, Integration.State.ACTIVE)
+        saved += integration(unselectedId)
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = (requestedIds + unselectedId).toString()
+
+        val pages =
+            (0..1).map { page ->
+                val response =
+                    client()
+                        .get()
+                        .uri { builder ->
+                            builder
+                                .path("/api/intern/integrasjoner")
+                                .queryParam("side", page)
+                                .queryParam("antall", 1)
+                                .queryParam("sorteringFelt", "state")
+                                .queryParam("sorteringRetning", "ASC")
+                                .queryParam("sourceApplicationIds", *requestedIds.toTypedArray())
+                                .queryParam("state", Integration.State.DEACTIVATED)
+                                .build()
+                        }.headers { it.setBearerAuth("token") }
+                        .retrieve()
+                        .body<IntegrationPageResponse>()
+                requireNotNull(response)
+            }
+
+        assertThat(pages.map { it.totalElements }).containsExactly(2L, 2L)
+        assertThat(pages.map { it.totalPages }).containsExactly(2, 2)
+        assertThat(pages.map { it.content.single().id }).containsExactlyElementsOf(expectedIds)
+    }
+
+    @Test
+    fun `defaults to active first then application and latest integration name across pages`() {
+        val altinn = SourceApplication.entries.single { it.displayName == "Altinn" }.id
+        val digisak = SourceApplication.entries.single { it.displayName == "Digisak" }.id
+        val active = Integration.State.ACTIVE
+
+        fun addIntegration(
+            sourceApplicationId: Long,
+            state: Integration.State = active,
+        ) = integration(sourceApplicationId, state).also { saved += it }
+
+        val deactivated = addIntegration(altinn, Integration.State.DEACTIVATED).withDisplayName("A-melding")
+        val activeDigisak = addIntegration(digisak).withDisplayName("A-melding")
+        val activeAltinnLast = addIntegration(altinn).withDisplayName("Årsmelding")
+        val activeAltinnFirst =
+            addIntegration(altinn)
+                .withDisplayName("Åtale")
+                .withDisplayName("Økonomi", version = 2L)
+        val activeAltinnTie = addIntegration(altinn).withDisplayName("økonomi")
+        val missingMetadata = addIntegration(altinn)
+        val expected =
+            listOf(activeAltinnFirst, activeAltinnTie, activeAltinnLast, missingMetadata, activeDigisak, deactivated)
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$altinn,$digisak]"
+
+        val pages =
+            (0..3).map { page ->
+                val response =
+                    client()
+                        .get()
+                        .uri("/api/intern/integrasjoner?side=$page&antall=2")
+                        .headers { it.setBearerAuth("token") }
+                        .retrieve()
+                        .body<IntegrationPageResponse>()
+                requireNotNull(response)
+            }
+
+        assertThat(pages.map { it.totalElements }).containsOnly(6L)
+        assertThat(pages.map { it.totalPages }).containsOnly(3)
+        assertThat(pages.last().content).isEmpty()
+        assertThat(pages.flatMap { it.content }.map { it.id }).containsExactlyElementsOf(expected.map { it.id })
+    }
+
+    private fun Integration.withDisplayName(
+        name: String,
+        version: Long = 1L,
+    ): Integration {
+        val metadata =
+            integrationMetadataRepository.save(
+                IntegrationMetadata(
+                    sourceApplicationId = sourceApplicationId,
+                    sourceApplicationIntegrationId = sourceApplicationIntegrationId,
+                    integrationDisplayName = name,
+                    version = version,
+                ),
+            )
+        savedMetadataIds += metadata.id
+        return this
     }
 
     @Test
@@ -247,13 +353,16 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         assertThat(get("/api/intern/integrasjoner", token = null)).isEqualTo(HttpStatus.UNAUTHORIZED)
     }
 
-    private fun integration(sourceApplicationId: Long): Integration =
+    private fun integration(
+        sourceApplicationId: Long,
+        state: Integration.State = Integration.State.DEACTIVATED,
+    ): Integration =
         integrationRepository.save(
             Integration(
                 sourceApplicationId = sourceApplicationId,
                 sourceApplicationIntegrationId = "security-test-${UUID.randomUUID()}",
                 destination = "test",
-                state = Integration.State.DEACTIVATED,
+                state = state,
             ),
         )
 

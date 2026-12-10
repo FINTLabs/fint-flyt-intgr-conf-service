@@ -6,12 +6,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse
 import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Min
 import no.novari.flyt.catalog.integration.api.dto.IntegrationDto
 import no.novari.flyt.catalog.integration.api.dto.IntegrationPageResponse
 import no.novari.flyt.catalog.integration.api.dto.IntegrationPatchDto
 import no.novari.flyt.catalog.integration.api.dto.IntegrationPostDto
 import no.novari.flyt.catalog.integration.application.IntegrationService
 import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidationService
+import no.novari.flyt.catalog.integration.persistence.entity.Integration
 import no.novari.flyt.catalog.integration.web.ConflictException
 import no.novari.flyt.catalog.integration.web.ForbiddenWithoutBodyException
 import no.novari.flyt.catalog.integration.web.NotFoundException
@@ -42,27 +44,41 @@ class IntegrationController(
         @Parameter(description = "Filter by source application identifier")
         @RequestParam(required = false) sourceApplicationId: Long?,
     ): Collection<IntegrationDto> {
-        val sourceApplicationIds = resolveAuthorizedSourceApplicationIds(sourceApplicationId)
+        val sourceApplicationIds = resolveAuthorizedSourceApplicationIds(setOfNotNull(sourceApplicationId))
         return integrationService.findAllBySourceApplicationIds(sourceApplicationIds)
     }
 
-    @GetMapping(params = ["side", "antall", "sorteringFelt", "sorteringRetning"])
+    @GetMapping(params = ["side"])
     @Operation(summary = "List integrations with pagination", operationId = "listIntegrationsPaginated")
     fun listIntegrationsPaginated(
         @Parameter(description = "Zero-based page number")
-        @RequestParam(name = "side") page: Int,
+        @RequestParam(name = "side")
+        @Min(0)
+        page: Int,
         @Parameter(description = "Number of integrations per page")
-        @RequestParam(name = "antall") size: Int,
-        @Parameter(description = "Property to sort by")
-        @RequestParam(name = "sorteringFelt") sortProperty: String,
-        @Parameter(description = "Sort direction")
-        @RequestParam(name = "sorteringRetning") sortDirection: Sort.Direction,
+        @RequestParam(name = "antall", defaultValue = "50")
+        @Min(1)
+        size: Int,
+        @Parameter(description = "Sort property. Defaults to status, source application and integration name.")
+        @RequestParam(name = "sorteringFelt", required = false) sortProperty: String?,
+        @Parameter(description = "Direction for the requested sort property")
+        @RequestParam(name = "sorteringRetning", defaultValue = "ASC") sortDirection: Sort.Direction,
         @Parameter(description = "Filter by source application identifier")
         @RequestParam(required = false) sourceApplicationId: Long?,
+        @Parameter(description = "Filter by any of these source application identifiers")
+        @RequestParam(required = false) sourceApplicationIds: Set<Long>? = null,
+        @Parameter(description = "Filter by integration state. Omit to include both states.")
+        @RequestParam(required = false) state: Integration.State? = null,
     ): IntegrationPageResponse {
-        val sourceApplicationIds = resolveAuthorizedSourceApplicationIds(sourceApplicationId)
-        val pageRequest = PageRequest.of(page, size).withSort(sortDirection, sortProperty)
-        val integrations = integrationService.findAllBySourceApplicationIds(sourceApplicationIds, pageRequest)
+        val authorizedIds =
+            resolveAuthorizedSourceApplicationIds(sourceApplicationIds.orEmpty() + setOfNotNull(sourceApplicationId))
+        val sort =
+            sortProperty?.takeIf { it.isNotBlank() }?.let { property ->
+                val requestedSort = Sort.by(sortDirection, property)
+                if (property == "id") requestedSort else requestedSort.and(Sort.by("id"))
+            } ?: Sort.unsorted()
+        val pageRequest = PageRequest.of(page, size, sort)
+        val integrations = integrationService.findAllBySourceApplicationIds(authorizedIds, pageRequest, state)
         return IntegrationPageResponse(
             content = integrations.content,
             totalElements = integrations.totalElements,
@@ -148,13 +164,13 @@ class IntegrationController(
         return integrationService.updateById(integrationId, integrationPatchDto)
     }
 
-    private fun resolveAuthorizedSourceApplicationIds(sourceApplicationId: Long?): Set<Long> {
+    private fun resolveAuthorizedSourceApplicationIds(requestedIds: Set<Long>): Set<Long> {
         val candidateSourceApplicationIds =
-            sourceApplicationId?.let(::setOf) ?: integrationService.findDistinctSourceApplicationIds()
+            requestedIds.ifEmpty { integrationService.findDistinctSourceApplicationIds() }
         val authorizedSourceApplicationIds =
             authorizationService.getUserAuthorizedSourceApplicationIds(candidateSourceApplicationIds)
 
-        if (sourceApplicationId != null && !authorizedSourceApplicationIds.contains(sourceApplicationId)) {
+        if (!authorizedSourceApplicationIds.containsAll(requestedIds)) {
             throw ForbiddenWithoutBodyException()
         }
 

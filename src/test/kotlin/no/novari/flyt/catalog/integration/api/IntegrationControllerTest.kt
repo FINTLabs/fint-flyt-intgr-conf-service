@@ -111,7 +111,7 @@ class IntegrationControllerTest {
         whenever(
             authorizationService.getUserAuthorizedSourceApplicationIds(candidateSourceApplicationIds),
         ).thenReturn(authorizedSourceApplicationIds)
-        whenever(integrationService.findAllBySourceApplicationIds(eq(authorizedSourceApplicationIds), any()))
+        whenever(integrationService.findAllBySourceApplicationIds(eq(authorizedSourceApplicationIds), any(), eq(null)))
             .thenReturn(page)
 
         val response =

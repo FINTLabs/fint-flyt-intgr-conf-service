@@ -32,7 +32,8 @@ class IntegrationServiceTest {
     @BeforeEach
     fun setUp() {
         val actorDisplayResolver: ActorDisplayResolver = mock()
-        integrationService = IntegrationService(integrationRepository, IntegrationMappingService(actorDisplayResolver))
+        integrationService =
+            IntegrationService(integrationRepository, IntegrationMappingService(actorDisplayResolver), mock())
     }
 
     @Test
