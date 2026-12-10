@@ -6,6 +6,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 
 @Service
@@ -27,6 +28,8 @@ class IntegrationMetadataService(
         return integrationMetadataMappingService.toDtos(entities)
     }
 
+    // Keep the metadata graph in one session so Hibernate can batch its lazy associations.
+    @Transactional("discoveryTransactionManager", readOnly = true)
     fun getIntegrationMetadataForSourceApplications(
         sourceApplicationIds: Collection<Long>,
         onlyLatestVersions: Boolean,

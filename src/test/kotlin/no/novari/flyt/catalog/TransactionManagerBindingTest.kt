@@ -22,7 +22,7 @@ class TransactionManagerBindingTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(
         "no.novari.flyt.catalog.valueconverting, valueConvertingTransactionManager, 2",
-        "no.novari.flyt.catalog.discovery,       discoveryTransactionManager,       0",
+        "no.novari.flyt.catalog.discovery,       discoveryTransactionManager,       1",
         "no.novari.flyt.catalog.integration,     integrationTransactionManager,     0",
         "no.novari.flyt.catalog.configuration,   configurationTransactionManager,   0",
     )

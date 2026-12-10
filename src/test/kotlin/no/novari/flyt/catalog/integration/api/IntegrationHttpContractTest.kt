@@ -23,6 +23,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.hibernate.validator.HibernateValidator
 import org.hibernate.validator.HibernateValidatorFactory
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.mockito.kotlin.any
@@ -35,10 +36,14 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
 import org.springframework.http.HttpStatus
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter
 import org.springframework.security.core.Authentication
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean
 import org.springframework.web.server.ResponseStatusException
@@ -81,6 +86,75 @@ class IntegrationHttpContractTest {
                 .setMessageConverters(JacksonJsonHttpMessageConverter(OBJECT_MAPPER.rebuild()))
                 .setValidator(LocalValidatorFactoryBean().apply { afterPropertiesSet() })
                 .build()
+    }
+
+    @Test
+    fun `binds selected source applications and state for the paginated list`() {
+        val ids = setOf(1L, 2L)
+        val state = Integration.State.ACTIVE
+        val pageable = PageRequest.of(1, 50, Sort.by("id"))
+        whenever(authorizationService.getUserAuthorizedSourceApplicationIds(ids)).thenReturn(ids)
+        whenever(integrationService.findAllBySourceApplicationIds(ids, pageable, state))
+            .thenReturn(PageImpl(listOf(integration()), pageable, 51))
+
+        mockMvc
+            .perform(
+                get("/api/intern/integrasjoner")
+                    .param("side", "1")
+                    .param("antall", "50")
+                    .param("sorteringFelt", "id")
+                    .param("sorteringRetning", "ASC")
+                    .param("sourceApplicationIds", "1", "2")
+                    .param("state", "ACTIVE"),
+            ).andExpect(status().isOk)
+            .andExpect(jsonPath("$.totalElements").value(51))
+            .andExpect(jsonPath("$.totalPages").value(2))
+
+        verify(integrationService).findAllBySourceApplicationIds(ids, pageable, state)
+    }
+
+    @Test
+    fun `binds repeated sort criteria in priority order`() {
+        val ids = setOf(1L)
+        val sort = Sort.by(Sort.Order.desc("integrationName"), Sort.Order.asc("state"), Sort.Order.asc("id"))
+        val pageable = PageRequest.of(0, 50, sort)
+        stubAuthorizedSourceApplicationIds()
+        whenever(integrationService.findAllBySourceApplicationIds(ids, pageable, null))
+            .thenReturn(PageImpl(listOf(integration()), pageable, 1))
+
+        mockMvc
+            .perform(
+                get("/api/intern/integrasjoner")
+                    .param("side", "0")
+                    .param("sort", "integrationName:DESC", "state:ASC"),
+            ).andExpect(status().isOk)
+
+        verify(integrationService).findAllBySourceApplicationIds(ids, pageable, null)
+    }
+
+    @Test
+    fun `rejects sort fields outside the allowlist`() {
+        stubAuthorizedSourceApplicationIds()
+
+        mockMvc
+            .perform(get("/api/intern/integrasjoner").param("side", "0").param("sort", "lastModifiedByUserId:ASC"))
+            .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `defaults to 50 integrations and uses standard sorting when sort parameters are omitted`() {
+        val ids = setOf(1L)
+        val pageable = PageRequest.of(0, 50)
+        stubAuthorizedSourceApplicationIds()
+        whenever(integrationService.findAllBySourceApplicationIds(ids, pageable, null))
+            .thenReturn(PageImpl(listOf(integration()), pageable, 1))
+
+        mockMvc
+            .perform(get("/api/intern/integrasjoner").param("side", "0"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.content[0].id").value(1))
+
+        verify(integrationService).findAllBySourceApplicationIds(ids, pageable, null)
     }
 
     @ParameterizedTest(name = "{0}")
@@ -141,7 +215,7 @@ class IntegrationHttpContractTest {
 
             "integration/list/ok-paginated" -> {
                 stubAuthorizedSourceApplicationIds()
-                whenever(integrationService.findAllBySourceApplicationIds(any(), any()))
+                whenever(integrationService.findAllBySourceApplicationIds(any(), any(), anyOrNull()))
                     .thenReturn(PageImpl(listOf(integration()), PageRequest.of(0, 20), 1))
             }
 

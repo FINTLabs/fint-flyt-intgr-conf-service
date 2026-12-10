@@ -41,4 +41,10 @@ interface IntegrationRepository : JpaRepository<Integration, Long> {
         sourceApplicationIds: Set<Long>,
         pageable: Pageable,
     ): Page<Integration>
+
+    fun findIntegrationsBySourceApplicationIdInAndState(
+        sourceApplicationIds: Set<Long>,
+        state: Integration.State,
+        pageable: Pageable,
+    ): Page<Integration>
 }
