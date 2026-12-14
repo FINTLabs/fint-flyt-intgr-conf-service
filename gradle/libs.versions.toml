@@ -4,6 +4,8 @@ kotlin = "2.4.21"
 flyt-kafka = "8.0.0"
 flyt-security-starter = "1.0.0"
 flyt-audit-starter = "2.0.0"
+fint-model = "4.1.0"
+jackson2 = "2.23.0"
 springdoc = "3.2.1"
 kotlin-logging = "8.0.7"
 logstash-logback-encoder = "9.0"
@@ -14,6 +16,8 @@ logback = "1.6.8"
 commons-lang3 = "3.22.0"
 
 [libraries]
+fint-arkiv-model = { module = "no.novari:fint-arkiv-model-java", version.ref = "fint-model" }
+jackson2-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson2" }
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 flyt-kafka = { module = "no.novari:flyt-kafka", version.ref = "flyt-kafka" }
 flyt-security-starter = { module = "no.novari:flyt-security-starter", version.ref = "flyt-security-starter" }

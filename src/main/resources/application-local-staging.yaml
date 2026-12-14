@@ -13,6 +13,9 @@ novari:
     catalog:
       database:
         schema-prefix: ""
+      template:
+        archive:
+          fint-base-url: https://beta.felleskomponent.no
 
     security:
       user:

@@ -33,6 +33,11 @@ patches:
       - op: add
         path: "/spec/env/-"
         value:
+          name: "novari.flyt.catalog.template.archive.fint-base-url"
+          value: "https://api.felleskomponent.no"
+      - op: add
+        path: "/spec/env/-"
+        value:
          name: "novari.kafka.topic.orgId"
          value: "vlfk-no"
       - op: add

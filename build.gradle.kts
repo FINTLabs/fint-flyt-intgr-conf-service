@@ -82,6 +82,8 @@ dependencies {
     implementation(libs.flyt.kafka)
     implementation(libs.flyt.security.starter)
     implementation(libs.flyt.audit.starter)
+    implementation(platform(libs.jackson2.bom))
+    implementation(libs.fint.arkiv.model)
     implementation(libs.springdoc.openapi.webmvc.ui)
     implementation(libs.kotlin.logging)
 
