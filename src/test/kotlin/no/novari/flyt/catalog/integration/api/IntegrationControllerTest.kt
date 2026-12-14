@@ -156,7 +156,7 @@ class IntegrationControllerTest {
                 controller.getIntegrationById(1L)
             }
 
-        assertTrue(exception.message?.contains("404") == true)
+        assertTrue(exception.message.contains("404"))
     }
 
     @Test
@@ -211,7 +211,7 @@ class IntegrationControllerTest {
                 controller.createIntegration(postDto)
             }
 
-        assertTrue(exception.message?.contains("409") == true)
+        assertTrue(exception.message.contains("409"))
     }
 
     @Test

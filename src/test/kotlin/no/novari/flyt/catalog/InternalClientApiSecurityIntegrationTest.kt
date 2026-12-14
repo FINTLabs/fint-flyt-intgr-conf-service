@@ -314,7 +314,6 @@ class InternalClientApiSecurityIntegrationTest : CatalogIntegrationTest() {
             .uri(path)
             .headers { headers -> token?.let { headers.setBearerAuth(it) } }
             .exchange { _, response -> response.statusCode }
-            ?: error("Expected an HTTP status from the internal API")
 
     private fun givenTokenForClient(clientId: String) {
         whenever(jwtDecoder.decode(any())).thenReturn(

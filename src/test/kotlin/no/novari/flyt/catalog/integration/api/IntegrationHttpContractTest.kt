@@ -198,10 +198,6 @@ class IntegrationHttpContractTest {
                     IntegrationPatchDto(state = Integration.State.ACTIVE, activeConfigurationId = 100L),
                 )
             }
-
-            else -> {
-                Unit
-            }
         }
     }
 

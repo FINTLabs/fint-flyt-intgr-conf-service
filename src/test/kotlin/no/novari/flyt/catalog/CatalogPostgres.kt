@@ -2,7 +2,7 @@ package no.novari.flyt.catalog
 
 import no.novari.flyt.catalog.database.CatalogSchemas
 import org.springframework.test.context.DynamicPropertyRegistry
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.Connection
 import java.sql.DriverManager
 
@@ -11,8 +11,8 @@ import java.sql.DriverManager
  * kjører alle fire domenenes Flyway-migreringer på nytt.
  */
 object CatalogPostgres {
-    private val container: PostgreSQLContainer<*> =
-        PostgreSQLContainer<Nothing>("postgres:17-alpine").apply {
+    private val container =
+        PostgreSQLContainer("postgres:17-alpine").apply {
             start()
             createOwnSchema()
         }
@@ -37,7 +37,12 @@ object CatalogPostgres {
      * mot Dockers innebygde resolver feiler, så et nettverksalias holder ikke.
      */
     val bridgeIpAddress: String
-        get() = checkNotNull(container.containerInfo.networkSettings.ipAddress)
+        get() {
+            val bridgeNetwork = container.containerInfo.networkSettings.networks["bridge"]
+            return checkNotNull(bridgeNetwork?.ipAddress) {
+                "PostgreSQL test container has no IP address on the Docker bridge network"
+            }
+        }
 
     fun jdbcUrlFor(database: String): String =
         container.jdbcUrl.replaceFirst("/${container.databaseName}", "/$database")
@@ -47,7 +52,7 @@ object CatalogPostgres {
      * Flyway-konfigurasjon eier det, så testen må opprette det selv for å speile oppsettet
      * applikasjonen møter.
      */
-    private fun PostgreSQLContainer<*>.createOwnSchema() {
+    private fun PostgreSQLContainer.createOwnSchema() {
         DriverManager.getConnection(jdbcUrl, username, password).use { connection ->
             connection.createStatement().use {
                 it.execute("CREATE SCHEMA IF NOT EXISTS ${CatalogSchemas.OWN_SCHEMA}")

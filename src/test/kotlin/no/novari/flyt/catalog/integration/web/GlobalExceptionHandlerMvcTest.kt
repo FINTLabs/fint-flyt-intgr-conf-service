@@ -60,7 +60,7 @@ class GlobalExceptionHandlerMvcTest {
                 post("/api/intern/integrasjoner")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""{"sourceApplicationIntegrationId":"id","destination":"arkiv"}"""),
-            ).andExpect(status().isUnprocessableEntity)
+            ).andExpect(status().isUnprocessableContent)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.detail").value("Validation error: ['sourceApplicationId must not be null']"))
     }

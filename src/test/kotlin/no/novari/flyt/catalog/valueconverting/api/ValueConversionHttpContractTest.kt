@@ -118,10 +118,6 @@ class ValueConversionHttpContractTest {
 
                 assertThat(updated.firstValue).usingRecursiveComparison().isEqualTo(updatedRequest())
             }
-
-            else -> {
-                Unit
-            }
         }
     }
 
