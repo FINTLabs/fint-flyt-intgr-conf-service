@@ -332,7 +332,6 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
             .uri(path)
             .headers { it.setBearerAuth("token") }
             .exchange { _, response -> response.statusCode }
-            ?: error("Expected an HTTP status from the internal API")
 
     /** One configuration in the accessible source application's integration, one in the other's. */
     private fun configurations(): Pair<Configuration, Configuration> {
@@ -398,7 +397,6 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
             .uri(path)
             .headers { headers -> token?.let { headers.setBearerAuth(it) } }
             .exchange { _, response -> response.statusCode }
-            ?: error("Expected an HTTP status from the internal API")
 
     /** NAM's token endpoint and authorization-service, on one local port. */
     private object AuthorizationServiceStub {
