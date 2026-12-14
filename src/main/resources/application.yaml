@@ -21,6 +21,11 @@ spring:
 
 novari:
   flyt:
+    catalog:
+      template:
+        archive:
+          fint-base-url: https://api.felleskomponent.no
+
     security:
       # Open as before; the ingress only routes /api/intern/*, so these are reached with port-forward only.
       public-paths:

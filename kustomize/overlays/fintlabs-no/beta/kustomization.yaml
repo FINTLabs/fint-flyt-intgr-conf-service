@@ -33,6 +33,11 @@ patches:
       - op: add
         path: "/spec/env/-"
         value:
+          name: "novari.flyt.catalog.template.archive.fint-base-url"
+          value: "http://fint-arkiv-adapter-simulator:9090"
+      - op: add
+        path: "/spec/env/-"
+        value:
          name: "novari.kafka.topic.orgId"
          value: "fintlabs-no"
       - op: add
