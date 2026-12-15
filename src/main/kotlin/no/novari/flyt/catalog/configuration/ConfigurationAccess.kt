@@ -16,19 +16,27 @@ class ConfigurationAccess(
     private val integrationRepository: IntegrationRepository,
     private val authorizationService: AuthorizationService,
 ) {
-    /** False when the integration or its source application is unknown, or the user lacks the source application. */
-    fun hasAccessToIntegration(integrationId: Long): Boolean =
-        integrationRepository
-            .findByIdOrNull(integrationId)
-            ?.sourceApplicationId
-            ?.let(authorizationService::hasAccessToSourceApplication) == true
+    /**
+     * The user's access to integrations, with the source application access fetched now (see
+     * [AuthorizationService.sourceApplicationAccess]). False when the integration or its source application is unknown,
+     * or the user lacks the source application.
+     */
+    fun integrationAccess(): (Long) -> Boolean {
+        val hasSourceApplication = authorizationService.sourceApplicationAccess()
+        return { integrationId ->
+            integrationRepository
+                .findByIdOrNull(integrationId)
+                ?.sourceApplicationId
+                ?.let(hasSourceApplication) == true
+        }
+    }
 
     /**
      * For an integration named in the request: the same 403 whether the integration is unknown or the user lacks
      * access, so the answer does not show whether it exists.
      */
     fun checkAccessToIntegration(integrationId: Long) {
-        if (!hasAccessToIntegration(integrationId)) {
+        if (!integrationAccess()(integrationId)) {
             throw ResponseStatusException(
                 HttpStatus.FORBIDDEN,
                 "You do not have access to integration with id=$integrationId",

@@ -46,11 +46,15 @@ class ValueConversionService(
         }
     }
 
-    fun findById(valueConversionId: Long): ValueConversionResponse? {
-        return valueConversionRepository
+    /** Null also without access or source application, checked before mapping (which requires a source application). */
+    fun findById(
+        valueConversionId: Long,
+        hasSourceApplication: (Long) -> Boolean,
+    ): ValueConversionResponse? =
+        valueConversionRepository
             .findByIdOrNull(valueConversionId)
+            ?.takeIf { it.fromApplicationId?.let(hasSourceApplication) == true }
             ?.let(::toHydratedResponse)
-    }
 
     fun save(request: ValueConversionRequest): ValueConversionResponse {
         val saved = valueConversionRepository.save(valueConversionMapper.toEntity(request))
@@ -61,11 +65,9 @@ class ValueConversionService(
     fun update(
         valueConversionId: Long,
         request: ValueConversionRequest,
+        hasSourceApplication: (Long) -> Boolean,
     ): ValueConversionResponse {
-        val valueConversion =
-            valueConversionRepository
-                .findByIdOrNull(valueConversionId)
-                ?: throw ValueConversionNotFoundException(valueConversionId)
+        val valueConversion = findAccessibleForUpdate(valueConversionId, hasSourceApplication)
 
         valueConversionMapper.updateEntity(valueConversion, request)
         val saved = valueConversionRepository.save(valueConversion)
@@ -74,14 +76,23 @@ class ValueConversionService(
     }
 
     @Transactional("valueConvertingTransactionManager")
-    fun delete(valueConversionId: Long) {
-        val valueConversion =
-            valueConversionRepository
-                .findByIdOrNull(valueConversionId)
-                ?: throw ValueConversionNotFoundException(valueConversionId)
-
-        valueConversionRepository.delete(valueConversion)
+    fun delete(
+        valueConversionId: Long,
+        hasSourceApplication: (Long) -> Boolean,
+    ) {
+        valueConversionRepository.delete(findAccessibleForUpdate(valueConversionId, hasSourceApplication))
     }
+
+    // Locked, so the source application checked is the one the change applies to: a concurrent move cannot slip in.
+    // Without access it is the same as unknown.
+    private fun findAccessibleForUpdate(
+        valueConversionId: Long,
+        hasSourceApplication: (Long) -> Boolean,
+    ): ValueConversion =
+        valueConversionRepository
+            .findForUpdateById(valueConversionId)
+            ?.takeIf { it.fromApplicationId?.let(hasSourceApplication) == true }
+            ?: throw ValueConversionNotFoundException(valueConversionId)
 
     private fun toHydratedResponse(valueConversion: ValueConversion) =
         valueConversionMapper.toResponse(

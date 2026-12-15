@@ -142,8 +142,8 @@ class IntegrationControllerTest {
                 state = Integration.State.ACTIVE,
             )
 
-        whenever(integrationService.findById(1L)).thenReturn(integration)
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
+        stubFindById(1L, integration)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
 
         val response = controller.getIntegrationById(1L)
 
@@ -152,7 +152,8 @@ class IntegrationControllerTest {
 
     @Test
     fun `throws not found when the user has no access to the integration`() {
-        whenever(integrationService.findById(1L)).thenReturn(
+        stubFindById(
+            1L,
             IntegrationDto(
                 id = 1L,
                 sourceApplicationId = 1L,
@@ -161,7 +162,7 @@ class IntegrationControllerTest {
                 state = Integration.State.ACTIVE,
             ),
         )
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(false)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 1L }
 
         assertThrows<NotFoundException> { controller.getIntegrationById(1L) }
         assertThrows<NotFoundException> { controller.updateIntegration(1L, IntegrationPatchDto(destination = "x")) }
@@ -171,7 +172,8 @@ class IntegrationControllerTest {
 
     @Test
     fun `throws not found when integration is missing`() {
-        whenever(integrationService.findById(1L)).thenReturn(null)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
+        stubFindById(1L, null)
 
         val exception =
             assertThrows<NotFoundException> {
@@ -275,13 +277,23 @@ class IntegrationControllerTest {
                 activeConfigurationId = 42L,
             )
 
-        whenever(integrationService.findById(1L)).thenReturn(existingIntegration)
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
+        stubFindById(1L, existingIntegration)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
         whenever(integrationService.updateById(1L, patchDto)).thenReturn(updatedIntegration)
 
         val response = controller.updateIntegration(1L, patchDto)
 
         assertEquals(updatedIntegration, response)
         verify(integrationUpdateValidationService).validate(1L, updatedIntegration)
+    }
+
+    // Applies the access predicate the controller passes, as IntegrationService does before mapping.
+    private fun stubFindById(
+        integrationId: Long,
+        integration: IntegrationDto?,
+    ) {
+        whenever(integrationService.findById(eq(integrationId), any())).thenAnswer { call ->
+            integration?.takeIf { call.getArgument<(Long) -> Boolean>(1)(it.sourceApplicationId) }
+        }
     }
 }

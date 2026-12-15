@@ -120,10 +120,11 @@ class IntegrationMetadataController(
         @PathVariable metadataId: Long,
     ): ResponseEntity<InstanceMetadataContentDto> {
         // The same 404 with and without access, so the status does not show whether the id exists.
+        val hasSourceApplication = authorizationService.sourceApplicationAccess()
         val integrationMetadataDto =
             integrationMetadataService
                 .getById(metadataId)
-                ?.takeIf { it.sourceApplicationId?.let(authorizationService::hasAccessToSourceApplication) == true }
+                ?.takeIf { it.sourceApplicationId?.let(hasSourceApplication) == true }
                 ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
         // Metadata without instance metadata still gives 200 with an empty body.

@@ -157,12 +157,12 @@ class IntegrationMetadataHttpContractTest {
 
             "discovery/instance-metadata-by-id/ok" -> {
                 whenever(integrationMetadataService.getById(1L)).thenReturn(metadata())
-                whenever(authorizationService.hasAccessToSourceApplication(any())).thenReturn(true)
+                whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
             }
 
             "discovery/instance-metadata-by-id/not-found-without-access" -> {
                 whenever(integrationMetadataService.getById(1L)).thenReturn(metadata())
-                whenever(authorizationService.hasAccessToSourceApplication(any())).thenReturn(false)
+                whenever(authorizationService.sourceApplicationAccess()).thenReturn { false }
             }
 
             "discovery/instance-metadata-by-id/not-found" -> {

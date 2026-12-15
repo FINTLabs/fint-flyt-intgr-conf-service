@@ -25,12 +25,13 @@ class ConfigurationHistoryController(
         authentication: Authentication,
         id: Long,
     ) {
+        val hasAccess = configurationAccess.integrationAccess()
         // Envers keeps the history of a deleted configuration, so its integration is read from there. The same 404
         // with and without access, so the status does not show whether the id exists.
         val integrationId =
             configurationRepository.findByIdOrNull(id)?.integrationId
                 ?: configurationHistoryService.findAuditedIntegrationId(id)
-        if (integrationId == null || !configurationAccess.hasAccessToIntegration(integrationId)) {
+        if (integrationId == null || !hasAccess(integrationId)) {
             throw ResponseStatusException(HttpStatus.NOT_FOUND)
         }
     }

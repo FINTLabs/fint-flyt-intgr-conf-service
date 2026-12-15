@@ -28,10 +28,11 @@ class ValueConversionHistoryController(
         id: Long,
     ) {
         // The same 404 with and without access, so the status does not show whether the id exists.
+        val hasSourceApplication = authorizationService.sourceApplicationAccess()
         valueConversionRepository
             .findByIdOrNull(id)
             ?.fromApplicationId
-            ?.takeIf(authorizationService::hasAccessToSourceApplication)
+            ?.takeIf(hasSourceApplication)
             ?: throw ValueConversionNotFoundException(id)
     }
 

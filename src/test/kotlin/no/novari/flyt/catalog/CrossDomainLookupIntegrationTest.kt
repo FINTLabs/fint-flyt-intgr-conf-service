@@ -6,6 +6,7 @@ import no.novari.flyt.catalog.configuration.clearConfiguration
 import no.novari.flyt.catalog.configuration.model.configuration.dtos.ConfigurationDto
 import no.novari.flyt.catalog.configuration.model.configuration.dtos.ObjectMappingDto
 import no.novari.flyt.catalog.configuration.validation.ConfigurationValidatorFactory
+import no.novari.flyt.catalog.configuration.validation.CouldNotFindMetadataException
 import no.novari.flyt.catalog.configuration.validation.constraints.IntegrationAndMetadataMatches
 import no.novari.flyt.catalog.discovery.IntegrationMetadataService
 import no.novari.flyt.catalog.discovery.clearDiscovery
@@ -22,6 +23,7 @@ import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.jdbc.core.JdbcTemplate
@@ -81,17 +83,14 @@ class CrossDomainLookupIntegrationTest : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `configuration validation rejects metadata that belongs to another integration`() {
+    fun `configuration validation treats metadata of another integration as not found`() {
         val integration = saveIntegration(sourceApplicationIntegrationId = "kildeapp-integrasjon")
         val metadata = saveMetadata(sourceApplicationIntegrationId = "en-annen-integrasjon")
 
-        val violations =
-            configurationValidatorFactory
-                .getValidator(integration.id, requireNotNull(metadata.id))
-                .validate(configuration(integration.id, requireNotNull(metadata.id)), Default::class.java)
-
-        assertThat(violations.map { it.constraintDescriptor.annotation.annotationClass })
-            .contains(IntegrationAndMetadataMatches::class)
+        // The same answer as for unknown metadata, so it does not show that the metadata exists.
+        assertThrows<CouldNotFindMetadataException> {
+            configurationValidatorFactory.getValidator(integration.id, requireNotNull(metadata.id))
+        }
     }
 
     @Test

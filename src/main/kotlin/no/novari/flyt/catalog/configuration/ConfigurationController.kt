@@ -190,11 +190,13 @@ class ConfigurationController(
     private fun findAccessibleConfiguration(
         configurationId: Long,
         excludeMapping: Boolean,
-    ): ConfigurationDto =
-        configurationService
+    ): ConfigurationDto {
+        val hasAccess = configurationAccess.integrationAccess()
+        return configurationService
             .findById(configurationId, excludeMapping)
-            ?.takeIf { it.integrationId?.let(configurationAccess::hasAccessToIntegration) == true }
+            ?.takeIf { it.integrationId?.let(hasAccess) == true }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
+    }
 
     private fun validateIsNotCompleted(configurationDto: ConfigurationDto) {
         if (configurationDto.completed) {

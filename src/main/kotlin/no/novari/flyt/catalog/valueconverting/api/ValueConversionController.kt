@@ -86,7 +86,8 @@ class ValueConversionController(
         @PathVariable
         valueConversionId: Long,
     ): ValueConversionResponse {
-        return findAccessibleValueConversion(valueConversionId)
+        return valueConversionService.findById(valueConversionId, authorizationService.sourceApplicationAccess())
+            ?: throw ValueConversionNotFoundException(valueConversionId)
     }
 
     @PostMapping
@@ -132,11 +133,11 @@ class ValueConversionController(
         valueConversionId: Long,
         @Valid @RequestBody valueConversionRequest: ValueConversionRequest,
     ): ValueConversionResponse {
-        findAccessibleValueConversion(valueConversionId)
+        val hasSourceApplication = authorizationService.sourceApplicationAccess()
         // The request may move the value conversion to another source application, which the user must also have.
         authorizationService.checkIfUserHasAccessToSourceApplication(valueConversionRequest.fromApplicationId)
 
-        return valueConversionService.update(valueConversionId, valueConversionRequest)
+        return valueConversionService.update(valueConversionId, valueConversionRequest, hasSourceApplication)
     }
 
     @DeleteMapping("{valueConversionId}")
@@ -158,15 +159,6 @@ class ValueConversionController(
         @PathVariable
         valueConversionId: Long,
     ) {
-        findAccessibleValueConversion(valueConversionId)
-
-        valueConversionService.delete(valueConversionId)
+        valueConversionService.delete(valueConversionId, authorizationService.sourceApplicationAccess())
     }
-
-    // The same 404 with and without access, so the status does not tell a user without access that the id exists.
-    private fun findAccessibleValueConversion(valueConversionId: Long): ValueConversionResponse =
-        valueConversionService
-            .findById(valueConversionId)
-            ?.takeIf { authorizationService.hasAccessToSourceApplication(it.fromApplicationId) }
-            ?: throw ValueConversionNotFoundException(valueConversionId)
 }

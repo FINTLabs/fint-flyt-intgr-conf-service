@@ -84,14 +84,14 @@ class ValueConversionHistoryRoutingWebMvcTest {
             .andExpect(status().isOk)
 
         verify(valueConversionHistoryService).findAllHistory(any(), any(), any())
-        verify(valueConversionService, never()).findById(any())
+        verify(valueConversionService, never()).findById(any(), any())
     }
 
     @Test
     fun `GET id history routes to history for numeric id`() {
         whenever(valueConversionRepository.findById(5L))
             .thenReturn(Optional.of(ValueConversion(id = 5L, fromApplicationId = 1L)))
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
         whenever(valueConversionHistoryService.findHistory(eq(5L), any(), any()))
             .thenReturn(PageImpl(emptyList<HistoryEntryDto<ValueConversionSnapshot>>()))
 
@@ -104,7 +104,7 @@ class ValueConversionHistoryRoutingWebMvcTest {
 
     @Test
     fun `GET numeric id routes to getValueConversion and not to history`() {
-        whenever(valueConversionService.findById(5L)).thenReturn(
+        whenever(valueConversionService.findById(eq(5L), any())).thenReturn(
             ValueConversionResponse(
                 id = 5L,
                 displayName = "name",
@@ -114,13 +114,13 @@ class ValueConversionHistoryRoutingWebMvcTest {
                 toTypeId = "toType",
             ),
         )
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
 
         mockMvc
             .perform(get("/api/intern/value-convertings/5").principal(authentication))
             .andExpect(status().isOk)
 
-        verify(valueConversionService).findById(5L)
+        verify(valueConversionService).findById(eq(5L), any())
         verify(valueConversionHistoryService, never()).findHistory(any(), any(), any())
     }
 
@@ -128,6 +128,7 @@ class ValueConversionHistoryRoutingWebMvcTest {
     fun `GET id history without source application access should return not found problem detail`() {
         whenever(valueConversionRepository.findById(5L))
             .thenReturn(Optional.of(ValueConversion(id = 5L, fromApplicationId = 3L)))
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 3L }
 
         mockMvc
             .perform(get("/api/intern/value-convertings/5/history").principal(authentication))

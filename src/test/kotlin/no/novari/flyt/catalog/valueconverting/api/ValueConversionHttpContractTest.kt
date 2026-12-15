@@ -12,6 +12,7 @@ import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionSnapshot
+import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionValidationException
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionService
 import no.novari.flyt.catalog.valueconverting.domain.ValueConversion
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
@@ -66,7 +68,7 @@ class ValueConversionHttpContractTest {
         authorizationService = mock()
         valueConversionHistoryService = mock()
         authentication = mock()
-        whenever(authorizationService.hasAccessToSourceApplication(any())).thenReturn(true)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
 
         mockMvc =
             MockMvcBuilders
@@ -116,19 +118,13 @@ class ValueConversionHttpContractTest {
 
             "value-converting/put/ok" -> {
                 val updated = argumentCaptor<ValueConversionRequest>()
-                verify(valueConversionService).update(eq(1L), updated.capture())
+                verify(valueConversionService).update(eq(1L), updated.capture(), any())
 
                 assertThat(updated.firstValue).usingRecursiveComparison().isEqualTo(updatedRequest())
             }
 
-            "value-converting/put/not-found-without-access",
-            "value-converting/put/forbidden-requested-source-application",
-            -> {
-                verify(valueConversionService, never()).update(any(), any())
-            }
-
-            "value-converting/delete/not-found-without-access" -> {
-                verify(valueConversionService, never()).delete(any())
+            "value-converting/put/forbidden-requested-source-application" -> {
+                verify(valueConversionService, never()).update(any(), any(), any())
             }
 
             "value-converting/history-by-id/not-found-without-access" -> {
@@ -180,25 +176,25 @@ class ValueConversionHttpContractTest {
             }
 
             "value-converting/get-by-id/ok" -> {
-                whenever(valueConversionService.findById(1L)).thenReturn(response())
+                stubStored(1L, response())
             }
 
             "value-converting/get-by-id/not-found",
             "value-converting/delete/not-found",
             -> {
-                whenever(valueConversionService.findById(123L)).thenReturn(null)
+                stubStored(123L, null)
             }
 
             "value-converting/get-by-id/not-found-without-access",
             "value-converting/delete/not-found-without-access",
             "value-converting/put/not-found-without-access",
             -> {
-                whenever(valueConversionService.findById(1L)).thenReturn(response())
+                stubStored(1L, response())
                 denyAccessToSourceApplication(1L)
             }
 
             "value-converting/put/forbidden-requested-source-application" -> {
-                whenever(valueConversionService.findById(1L)).thenReturn(response())
+                stubStored(1L, response())
                 denyAccessToSourceApplication(2L)
             }
 
@@ -217,8 +213,7 @@ class ValueConversionHttpContractTest {
             }
 
             "value-converting/put/ok" -> {
-                whenever(valueConversionService.findById(1L)).thenReturn(response())
-                whenever(valueConversionService.update(eq(1L), any())).thenReturn(
+                stubStored(1L, response()) {
                     response(
                         displayName = "Updated display name",
                         fromApplicationId = 2L,
@@ -226,21 +221,20 @@ class ValueConversionHttpContractTest {
                         toApplicationId = "updatedToAppId",
                         toTypeId = "updatedToType",
                         convertingMap = mapOf("C" to "D"),
-                    ),
-                )
+                    )
+                }
             }
 
             "value-converting/put/not-found" -> {
-                whenever(valueConversionService.findById(123L)).thenReturn(null)
+                stubStored(123L, null)
             }
 
             "value-converting/put/unprocessable-duplicate-trimmed-keys" -> {
-                whenever(valueConversionService.findById(1L)).thenReturn(response())
-                whenever(valueConversionService.update(eq(1L), any())).thenThrow(duplicateTrimmedKeys())
+                stubStored(1L, response()) { throw duplicateTrimmedKeys() }
             }
 
             "value-converting/delete/no-content" -> {
-                whenever(valueConversionService.findById(1L)).thenReturn(response())
+                stubStored(1L, response())
             }
 
             "value-converting/all-history/ok" -> {
@@ -391,8 +385,30 @@ class ValueConversionHttpContractTest {
     ) = whenever(valueConversionRepository.findById(id))
         .thenReturn(Optional.of(ValueConversion(id = id, fromApplicationId = fromApplicationId)))
 
+    // Applies the access the controller passes on, as ValueConversionService does on the stored row.
+    private fun stubStored(
+        valueConversionId: Long,
+        stored: ValueConversionResponse?,
+        update: () -> ValueConversionResponse = { checkNotNull(stored) },
+    ) {
+        fun accessible(hasSourceApplication: (Long) -> Boolean) =
+            stored?.takeIf { hasSourceApplication(it.fromApplicationId) }
+                ?: throw ValueConversionNotFoundException(valueConversionId)
+
+        whenever(valueConversionService.findById(eq(valueConversionId), any())).thenAnswer { call ->
+            stored?.takeIf { call.getArgument<(Long) -> Boolean>(1)(it.fromApplicationId) }
+        }
+        whenever(valueConversionService.update(eq(valueConversionId), any(), any())).thenAnswer { call ->
+            accessible(call.getArgument(2))
+            update()
+        }
+        doAnswer { call -> accessible(call.getArgument(1)) }
+            .whenever(valueConversionService)
+            .delete(eq(valueConversionId), any())
+    }
+
     private fun denyAccessToSourceApplication(sourceApplicationId: Long) {
-        whenever(authorizationService.hasAccessToSourceApplication(sourceApplicationId)).thenReturn(false)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != sourceApplicationId }
         doThrow(
             ResponseStatusException(
                 HttpStatus.FORBIDDEN,

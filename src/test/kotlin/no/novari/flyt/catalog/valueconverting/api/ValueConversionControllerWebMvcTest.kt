@@ -3,6 +3,7 @@ package no.novari.flyt.catalog.valueconverting.api
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
+import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionValidationException
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionFilter
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionService
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
+import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
@@ -57,6 +59,7 @@ class ValueConversionControllerWebMvcTest {
     @BeforeEach
     fun setUp() {
         val controller = ValueConversionController(valueConversionService, authorizationService)
+        Mockito.lenient().`when`(authorizationService.sourceApplicationAccess()).thenReturn(ACCESS)
         val validator =
             LocalValidatorFactoryBean().apply {
                 afterPropertiesSet()
@@ -202,9 +205,7 @@ class ValueConversionControllerWebMvcTest {
                 toTypeId = "updatedToType",
                 convertingMap = mapOf("C" to "D"),
             )
-        whenever(valueConversionService.findById(1L)).thenReturn(existingResponse)
-        whenever(authorizationService.hasAccessToSourceApplication(existingResponse.fromApplicationId)).thenReturn(true)
-        whenever(valueConversionService.update(1L, request)).thenReturn(updatedResponse)
+        whenever(valueConversionService.update(1L, request, ACCESS)).thenReturn(updatedResponse)
 
         mockMvc
             .perform(
@@ -220,13 +221,12 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.convertingMap.C").value("D"))
 
         verify(authorizationService).checkIfUserHasAccessToSourceApplication(2L)
-        verify(valueConversionService).update(1L, request)
     }
 
     @Test
     fun `putting value conversion with unknown id should return not found problem detail`() {
         val request = validRequest()
-        whenever(valueConversionService.findById(123L)).thenReturn(null)
+        whenever(valueConversionService.update(123L, request, ACCESS)).thenThrow(ValueConversionNotFoundException(123L))
 
         mockMvc
             .perform(
@@ -239,28 +239,6 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.title").value("Not Found"))
             .andExpect(jsonPath("$.status").value(404))
             .andExpect(jsonPath("$.detail").value("Value conversion with id=123 was not found"))
-
-        verify(valueConversionService, never()).update(any(), any())
-    }
-
-    @Test
-    fun `putting value conversion without source application access should return not found problem detail`() {
-        val request = validRequest()
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-
-        mockMvc
-            .perform(
-                put("/api/intern/value-convertings/1")
-                    .principal(authentication)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(request)),
-            ).andExpect(status().isNotFound)
-            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Not Found"))
-            .andExpect(jsonPath("$.status").value(404))
-            .andExpect(jsonPath("$.detail").value("Value conversion with id=1 was not found"))
-
-        verify(valueConversionService, never()).update(any(), any())
     }
 
     @Test
@@ -274,9 +252,7 @@ class ValueConversionControllerWebMvcTest {
                 toTypeId = "toType",
                 convertingMap = mapOf("A " to "B", " A" to "C"),
             )
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
-        whenever(valueConversionService.update(1L, request))
+        whenever(valueConversionService.update(1L, request, ACCESS))
             .thenThrow(
                 ValueConversionValidationException(
                     "Validation error: convertingMap contains duplicate keys after trimming",
@@ -302,7 +278,7 @@ class ValueConversionControllerWebMvcTest {
 
     @Test
     fun `getting value conversion with unknown id should return not found problem detail`() {
-        whenever(valueConversionService.findById(123L)).thenReturn(null)
+        whenever(valueConversionService.findById(123L, ACCESS)).thenReturn(null)
 
         mockMvc
             .perform(
@@ -317,9 +293,6 @@ class ValueConversionControllerWebMvcTest {
 
     @Test
     fun `deleting value conversion should return no content`() {
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
-
         mockMvc
             .perform(
                 delete("/api/intern/value-convertings/1")
@@ -327,12 +300,12 @@ class ValueConversionControllerWebMvcTest {
             ).andExpect(status().isNoContent)
             .andExpect(content().string(""))
 
-        verify(valueConversionService).delete(1L)
+        verify(valueConversionService).delete(1L, ACCESS)
     }
 
     @Test
     fun `deleting value conversion with unknown id should return not found problem detail`() {
-        whenever(valueConversionService.findById(123L)).thenReturn(null)
+        doThrow(ValueConversionNotFoundException(123L)).whenever(valueConversionService).delete(123L, ACCESS)
 
         mockMvc
             .perform(
@@ -343,25 +316,6 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.title").value("Not Found"))
             .andExpect(jsonPath("$.status").value(404))
             .andExpect(jsonPath("$.detail").value("Value conversion with id=123 was not found"))
-
-        verify(valueConversionService, never()).delete(any())
-    }
-
-    @Test
-    fun `deleting value conversion without source application access should return not found problem detail`() {
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-
-        mockMvc
-            .perform(
-                delete("/api/intern/value-convertings/1")
-                    .principal(authentication),
-            ).andExpect(status().isNotFound)
-            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Not Found"))
-            .andExpect(jsonPath("$.status").value(404))
-            .andExpect(jsonPath("$.detail").value("Value conversion with id=1 was not found"))
-
-        verify(valueConversionService, never()).delete(any())
     }
 
     @Test
@@ -712,5 +666,9 @@ class ValueConversionControllerWebMvcTest {
             toTypeId = "toType",
             convertingMap = mapOf("A" to "B"),
         )
+    }
+
+    companion object {
+        private val ACCESS: (Long) -> Boolean = { true }
     }
 }

@@ -177,9 +177,7 @@ class IntegrationController(
 
     // The same 404 with and without access, so the status does not tell a user without access that the id exists.
     private fun findAccessibleIntegration(integrationId: Long): IntegrationDto =
-        integrationService
-            .findById(integrationId)
-            ?.takeIf { authorizationService.hasAccessToSourceApplication(it.sourceApplicationId) }
+        integrationService.findById(integrationId, authorizationService.sourceApplicationAccess())
             ?: throw NotFoundException()
 
     private fun resolveAuthorizedSourceApplicationIds(requestedIds: Set<Long>): Set<Long> {

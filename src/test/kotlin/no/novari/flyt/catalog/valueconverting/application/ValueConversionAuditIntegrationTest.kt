@@ -64,7 +64,7 @@ class ValueConversionAuditIntegrationTest : CatalogIntegrationTest() {
                     toTypeId = "updatedToType",
                     convertingMap = mapOf(" A " to " Updated ", "E" to " F "),
                 ),
-            )
+            ) { true }
 
         assertThat(response.id).isEqualTo(valueConversionId)
         assertThat(response.convertingMap)
@@ -160,10 +160,10 @@ class ValueConversionAuditIntegrationTest : CatalogIntegrationTest() {
             )
         val valueConversionId = checkNotNull(valueConversion.id)
 
-        valueConversionService.delete(valueConversionId)
+        valueConversionService.delete(valueConversionId) { true }
 
         assertThat(valueConversionRepository.existsById(valueConversionId)).isFalse()
-        assertThat(valueConversionService.findById(valueConversionId)).isNull()
+        assertThat(valueConversionService.findById(valueConversionId) { true }).isNull()
         assertThat(
             countRows(
                 "select count(*) from converting_map where value_converting_id = ?",

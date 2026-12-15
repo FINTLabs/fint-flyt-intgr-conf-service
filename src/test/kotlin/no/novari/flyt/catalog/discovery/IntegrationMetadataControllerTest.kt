@@ -190,7 +190,7 @@ class IntegrationMetadataControllerTest {
                 instanceMetadata = instanceMetadataContentDto,
             )
         whenever(integrationMetadataService.getById(1L)).thenReturn(integrationMetadataDto)
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
 
         val response = controller.getInstanceElementMetadataForIntegrationMetadataWithId(1L)
 
@@ -210,7 +210,7 @@ class IntegrationMetadataControllerTest {
     @Test
     fun `throws the same not found when user lacks access to instance metadata content`() {
         val metadataId = 1L
-        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(false)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 1L }
         whenever(
             integrationMetadataService.getById(metadataId),
         ).thenReturn(validIntegrationMetadataDto(sourceApplicationId = 1L))

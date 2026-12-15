@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.doThrow
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
 import org.springframework.security.core.Authentication
@@ -45,13 +46,14 @@ class ValueConversionHistoryControllerTest {
     fun `checkAccess should pass when the user has access to the value conversion`() {
         val valueConversion = ValueConversion(id = 1L, fromApplicationId = 42L)
         whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.of(valueConversion))
-        whenever(authorizationService.hasAccessToSourceApplication(42L)).thenReturn(true)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 42L }
 
         getController().checkAccess(authentication, 1L)
     }
 
     @Test
     fun `checkAccess should throw not found when value conversion is missing`() {
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
         whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.empty())
 
         assertThatThrownBy { getController().checkAccess(authentication, 1L) }
@@ -59,10 +61,21 @@ class ValueConversionHistoryControllerTest {
     }
 
     @Test
+    fun `checkAccess should fetch the user's access before the lookup, so an outage gives 503 for an unknown id too`() {
+        whenever(authorizationService.sourceApplicationAccess())
+            .thenThrow(ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE))
+
+        assertThatThrownBy { getController().checkAccess(authentication, 1L) }
+            .isInstanceOf(ResponseStatusException::class.java)
+            .hasFieldOrPropertyWithValue("statusCode", HttpStatus.SERVICE_UNAVAILABLE)
+        verifyNoInteractions(valueConversionRepository)
+    }
+
+    @Test
     fun `checkAccess should throw the same not found when the user has no access`() {
         val valueConversion = ValueConversion(id = 1L, fromApplicationId = 42L)
         whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.of(valueConversion))
-        whenever(authorizationService.hasAccessToSourceApplication(42L)).thenReturn(false)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 42L }
 
         assertThatThrownBy { getController().checkAccess(authentication, 1L) }
             .isInstanceOf(ValueConversionNotFoundException::class.java)

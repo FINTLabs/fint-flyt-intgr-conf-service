@@ -73,7 +73,7 @@ class IntegrationHttpContractTest {
         integrationValidatorFactory = mock()
         authorizationService = mock()
         authentication = mock()
-        whenever(authorizationService.hasAccessToSourceApplication(any())).thenReturn(true)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
 
         val updateValidationService =
             IntegrationUpdateValidationService(
@@ -246,19 +246,19 @@ class IntegrationHttpContractTest {
             }
 
             "integration/get-by-id/ok" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration())
+                stubFindById(1L, integration())
             }
 
             "integration/get-by-id/not-found",
             "integration/patch/not-found",
             -> {
-                whenever(integrationService.findById(123L)).thenReturn(null)
+                stubFindById(123L, null)
             }
 
             "integration/get-by-id/not-found-without-access",
             "integration/patch/not-found-without-access",
             -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration())
+                stubFindById(1L, integration())
                 denyAccessToSourceApplication(1L)
             }
 
@@ -292,30 +292,28 @@ class IntegrationHttpContractTest {
             }
 
             "integration/patch/ok-activate" -> {
-                whenever(integrationService.findById(1L))
-                    .thenReturn(integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
+                stubFindById(1L, integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
                 stubValidatorWith(completeConfigurationForIntegration())
                 whenever(integrationService.updateById(eq(1L), any())).thenReturn(integration())
             }
 
             "integration/patch/unprocessable-active-without-configuration" -> {
-                whenever(integrationService.findById(1L))
-                    .thenReturn(integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
+                stubFindById(1L, integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
                 stubValidatorWith(configuration = null)
             }
 
             "integration/patch/unprocessable-configuration-not-found" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration(activeConfigurationId = null))
+                stubFindById(1L, integration(activeConfigurationId = null))
                 stubValidatorWith(configuration = null)
             }
 
             "integration/patch/unprocessable-configuration-not-for-integration" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration(activeConfigurationId = null))
+                stubFindById(1L, integration(activeConfigurationId = null))
                 stubValidatorWith(completeConfigurationForIntegration(integrationId = 999L))
             }
 
             "integration/patch/unprocessable-configuration-not-complete" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration(activeConfigurationId = null))
+                stubFindById(1L, integration(activeConfigurationId = null))
                 stubValidatorWith(completeConfigurationForIntegration(completed = false))
             }
 
@@ -347,7 +345,7 @@ class IntegrationHttpContractTest {
     }
 
     private fun denyAccessToSourceApplication(sourceApplicationId: Long) {
-        whenever(authorizationService.hasAccessToSourceApplication(sourceApplicationId)).thenReturn(false)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != sourceApplicationId }
         doThrow(
             ResponseStatusException(
                 HttpStatus.FORBIDDEN,
@@ -404,6 +402,16 @@ class IntegrationHttpContractTest {
         lastModifiedBy = SECOND_ACTOR_OID.toString(),
         lastModifiedByActor = Actor.User(SECOND_ACTOR_OID),
     )
+
+    // Applies the access predicate the controller passes, as IntegrationService does before mapping.
+    private fun stubFindById(
+        integrationId: Long,
+        integration: IntegrationDto?,
+    ) {
+        whenever(integrationService.findById(eq(integrationId), any())).thenAnswer { call ->
+            integration?.takeIf { call.getArgument<(Long) -> Boolean>(1)(it.sourceApplicationId) }
+        }
+    }
 
     companion object {
         private val OBJECT_MAPPER = FixtureObjectMapper.springBoot()

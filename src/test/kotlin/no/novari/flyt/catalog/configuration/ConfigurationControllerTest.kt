@@ -39,7 +39,7 @@ class ConfigurationControllerTest {
                 configurationService,
                 configurationValidatorFactory,
                 validationErrorsFormattingService,
-                mock<ConfigurationAccess> { on { hasAccessToIntegration(any()) } doReturn true },
+                mock<ConfigurationAccess> { on { integrationAccess() } doReturn { true } },
             )
     }
 

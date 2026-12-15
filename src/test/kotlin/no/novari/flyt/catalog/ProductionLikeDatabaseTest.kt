@@ -78,10 +78,10 @@ class ProductionLikeDatabaseTest {
 
         val created = valueConversionService.save(request(displayName = "Original"))
         val id = checkNotNull(created.id)
-        valueConversionService.update(id, request(displayName = "Updated"))
+        valueConversionService.update(id, request(displayName = "Updated")) { true }
 
         assertThat(valueConversionService.findDistinctSourceApplicationIds()).containsExactly(42L)
-        assertThat(valueConversionService.findById(id)?.displayName).isEqualTo("Updated")
+        assertThat(valueConversionService.findById(id) { true }?.displayName).isEqualTo("Updated")
         val history =
             TransactionTemplate(valueConvertingTransactionManager).execute {
                 valueConversionHistoryService.findHistory(id, PageRequest.of(0, 10)).content

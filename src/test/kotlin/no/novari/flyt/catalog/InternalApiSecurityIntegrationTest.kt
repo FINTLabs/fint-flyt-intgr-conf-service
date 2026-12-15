@@ -240,6 +240,12 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         AuthorizationServiceStub.status = 500
 
         assertThat(get("/api/intern/integrasjoner/${saved.first().id}")).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        // Access is fetched before the lookup, so an unknown id does not answer differently during an outage.
+        assertThat(get("/api/intern/integrasjoner/${Long.MAX_VALUE}")).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        assertThat(get("/api/intern/konfigurasjoner/${Long.MAX_VALUE}")).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        assertThat(get("/api/intern/value-convertings/${Long.MAX_VALUE}")).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+        assertThat(get("/api/intern/metadata/${Long.MAX_VALUE}/instans-metadata"))
+            .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
     }
 
     @Test
@@ -318,6 +324,8 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         givenUserToken()
         AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
 
+        // The integration's mapper requires a source application, so it must be checked before mapping (not 500).
+        assertThat(get("/api/intern/integrasjoner/${withoutSourceApplication.id}")).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(get("/api/intern/konfigurasjoner/${orphan.id}")).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(get("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(delete("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.NOT_FOUND)
