@@ -1,0 +1,29 @@
+{
+  "id": "value-converting/put/not-found-without-access-forbidden-requested-source-application",
+  "domain": "value-converting",
+  "surface": "PUT /api/intern/value-convertings/{id}",
+  "description": "Brukeren har verken tilgang til den lagrede radens kildeapplikasjon (1) eller til den i forespørselen (2). Raden uten tilgang gir samme 404 som en ukjent id, før forespørselen sjekkes.",
+  "request": {
+    "method": "PUT",
+    "path": "/api/intern/value-convertings/1",
+    "body": {
+      "displayName": "Display name",
+      "fromApplicationId": 2,
+      "fromTypeId": "fromType",
+      "toApplicationId": "toAppId",
+      "toTypeId": "toType",
+      "convertingMap": {
+        "A": "B"
+      }
+    }
+  },
+  "expectedResponse": {
+    "status": 404,
+    "contentType": "application/problem+json",
+    "body": {
+      "title": "Not Found",
+      "status": 404,
+      "detail": "Value conversion with id=1 was not found"
+    }
+  }
+}

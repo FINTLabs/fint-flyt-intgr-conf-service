@@ -1,6 +1,7 @@
 package no.novari.flyt.catalog.valueconverting.application
 
 import no.novari.flyt.audit.actor.ActorDisplayResolver
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
@@ -68,6 +69,10 @@ class ValueConversionService(
         hasSourceApplication: (Long) -> Boolean,
     ): ValueConversionResponse {
         val valueConversion = findAccessibleForUpdate(valueConversionId, hasSourceApplication)
+        // Checked after the row, so an unknown or inaccessible id gives 404 whatever the request moves it to.
+        if (!hasSourceApplication(request.fromApplicationId)) {
+            throw SourceApplicationForbiddenException(request.fromApplicationId)
+        }
 
         valueConversionMapper.updateEntity(valueConversion, request)
         val saved = valueConversionRepository.save(valueConversion)

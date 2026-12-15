@@ -219,8 +219,6 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.displayName").value("Updated display name"))
             .andExpect(jsonPath("$.fromApplicationId").value(2))
             .andExpect(jsonPath("$.convertingMap.C").value("D"))
-
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(2L)
     }
 
     @Test

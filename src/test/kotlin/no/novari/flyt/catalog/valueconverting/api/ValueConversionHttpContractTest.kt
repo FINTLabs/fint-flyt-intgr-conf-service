@@ -9,6 +9,7 @@ import no.novari.flyt.catalog.contract.fixtures.FixtureObjectMapper
 import no.novari.flyt.catalog.contract.fixtures.HttpContractFixture
 import no.novari.flyt.catalog.contract.fixtures.HttpContractFixtureRunner
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionSnapshot
@@ -35,13 +36,11 @@ import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver
-import org.springframework.http.HttpStatus
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter
 import org.springframework.security.core.Authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean
-import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
 import java.util.Optional
 import java.util.UUID
@@ -123,10 +122,6 @@ class ValueConversionHttpContractTest {
                 assertThat(updated.firstValue).usingRecursiveComparison().isEqualTo(updatedRequest())
             }
 
-            "value-converting/put/forbidden-requested-source-application" -> {
-                verify(valueConversionService, never()).update(any(), any(), any())
-            }
-
             "value-converting/history-by-id/not-found-without-access" -> {
                 verify(valueConversionHistoryService, never()).findHistory(any(), any(), any())
             }
@@ -196,6 +191,16 @@ class ValueConversionHttpContractTest {
             "value-converting/put/forbidden-requested-source-application" -> {
                 stubStored(1L, response())
                 denyAccessToSourceApplication(2L)
+            }
+
+            "value-converting/put/not-found-forbidden-requested-source-application" -> {
+                stubStored(123L, null)
+                denyAccessToSourceApplication(2L)
+            }
+
+            "value-converting/put/not-found-without-access-forbidden-requested-source-application" -> {
+                stubStored(1L, response())
+                denyAccessToSourceApplication(1L, 2L)
             }
 
             "value-converting/post/ok",
@@ -399,7 +404,10 @@ class ValueConversionHttpContractTest {
             stored?.takeIf { call.getArgument<(Long) -> Boolean>(1)(it.fromApplicationId) }
         }
         whenever(valueConversionService.update(eq(valueConversionId), any(), any())).thenAnswer { call ->
-            accessible(call.getArgument(2))
+            val hasSourceApplication = call.getArgument<(Long) -> Boolean>(2)
+            accessible(hasSourceApplication)
+            val requested = call.getArgument<ValueConversionRequest>(1).fromApplicationId
+            if (!hasSourceApplication(requested)) throw SourceApplicationForbiddenException(requested)
             update()
         }
         doAnswer { call -> accessible(call.getArgument(1)) }
@@ -407,16 +415,13 @@ class ValueConversionHttpContractTest {
             .delete(eq(valueConversionId), any())
     }
 
-    private fun denyAccessToSourceApplication(sourceApplicationId: Long) {
-        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != sourceApplicationId }
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application " +
-                    "with id=$sourceApplicationId",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(eq(sourceApplicationId))
+    private fun denyAccessToSourceApplication(vararg sourceApplicationIds: Long) {
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it !in sourceApplicationIds }
+        sourceApplicationIds.forEach { sourceApplicationId ->
+            doThrow(SourceApplicationForbiddenException(sourceApplicationId))
+                .whenever(authorizationService)
+                .checkIfUserHasAccessToSourceApplication(eq(sourceApplicationId))
+        }
     }
 
     private fun duplicateTrimmedKeys() =

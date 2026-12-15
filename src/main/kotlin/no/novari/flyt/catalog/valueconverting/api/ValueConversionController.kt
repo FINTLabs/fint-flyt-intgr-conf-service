@@ -133,11 +133,11 @@ class ValueConversionController(
         valueConversionId: Long,
         @Valid @RequestBody valueConversionRequest: ValueConversionRequest,
     ): ValueConversionResponse {
-        val hasSourceApplication = authorizationService.sourceApplicationAccess()
-        // The request may move the value conversion to another source application, which the user must also have.
-        authorizationService.checkIfUserHasAccessToSourceApplication(valueConversionRequest.fromApplicationId)
-
-        return valueConversionService.update(valueConversionId, valueConversionRequest, hasSourceApplication)
+        return valueConversionService.update(
+            valueConversionId,
+            valueConversionRequest,
+            authorizationService.sourceApplicationAccess(),
+        )
     }
 
     @DeleteMapping("{valueConversionId}")

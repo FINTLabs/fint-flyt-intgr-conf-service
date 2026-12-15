@@ -18,7 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
-import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
@@ -285,33 +284,14 @@ class ValueConversionControllerTest {
     }
 
     @Test
-    @DisplayName("updates with the user's access after checking the requested source application")
-    fun `putting value conversion should check the requested source application and pass the access on`() {
+    @DisplayName("updates with the user's access, which the service checks the request against")
+    fun `putting value conversion should pass the access on`() {
         val request = validRequest(fromApplicationId = 99L)
         val updatedResponse = validResponse(id = 1L, fromApplicationId = 99L)
         whenever(authorizationService.sourceApplicationAccess()).thenReturn(ACCESS_TO_1)
         whenever(valueConversionService.update(1L, request, ACCESS_TO_1)).thenReturn(updatedResponse)
 
-        val response = getController().putValueConversion(1L, request)
-
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(99L)
-        assertThat(response).isEqualTo(updatedResponse)
-    }
-
-    @Test
-    @DisplayName("throws forbidden when moving value conversion to a source application without access")
-    fun `putting value conversion should throw forbidden without access to the requested source application`() {
-        val request = validRequest(fromApplicationId = 99L)
-        whenever(authorizationService.sourceApplicationAccess()).thenReturn(ACCESS_TO_1)
-        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"))
-            .whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(99L)
-
-        assertThatThrownBy { getController().putValueConversion(1L, request) }
-            .isInstanceOf(ResponseStatusException::class.java)
-            .hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN)
-
-        verify(valueConversionService, never()).update(any(), any(), any())
+        assertThat(getController().putValueConversion(1L, request)).isEqualTo(updatedResponse)
     }
 
     companion object {

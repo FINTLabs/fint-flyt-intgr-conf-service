@@ -1,6 +1,7 @@
 package no.novari.flyt.catalog.valueconverting.application
 
 import no.novari.flyt.audit.actor.ActorDisplayResolver
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
@@ -142,7 +143,7 @@ class ValueConversionServiceTest {
 
     @Test
     fun `updating existing value conversion should update the locked row and return saved response`() {
-        val request = mock<ValueConversionRequest>()
+        val request = request(fromApplicationId = 2L)
         val existingValueConversion = stored()
         val savedValueConversion = mock<ValueConversion>()
         val expectedResponse = mock<ValueConversionResponse>()
@@ -164,10 +165,24 @@ class ValueConversionServiceTest {
         whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(null)
         whenever(valueConversionRepository.findForUpdateById(2L)).thenReturn(stored(id = 2L))
         whenever(valueConversionRepository.findForUpdateById(3L)).thenReturn(stored(id = 3L, fromApplicationId = null))
+        // Also without access to the requested source application: not found comes first.
+        val request = request(fromApplicationId = 3L)
 
-        assertThrows<ValueConversionNotFoundException> { service.update(1L, mock(), ACCESS_TO_2) }
-        assertThrows<ValueConversionNotFoundException> { service.update(2L, mock()) { false } }
-        assertThrows<ValueConversionNotFoundException> { service.update(3L, mock()) { true } }
+        assertThrows<ValueConversionNotFoundException> { service.update(1L, request, ACCESS_TO_2) }
+        assertThrows<ValueConversionNotFoundException> { service.update(2L, request) { false } }
+        assertThrows<ValueConversionNotFoundException> { service.update(3L, request) { true } }
+
+        verify(valueConversionMapper, never()).updateEntity(any(), any())
+        verify(valueConversionRepository, never()).save(any<ValueConversion>())
+    }
+
+    @Test
+    fun `updating to a source application without access should throw forbidden and change nothing`() {
+        whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(stored())
+
+        assertThrows<SourceApplicationForbiddenException> {
+            service.update(1L, request(fromApplicationId = 3L), ACCESS_TO_2)
+        }
 
         verify(valueConversionMapper, never()).updateEntity(any(), any())
         verify(valueConversionRepository, never()).save(any<ValueConversion>())
@@ -206,6 +221,16 @@ class ValueConversionServiceTest {
         toTypeId = "toTypeId",
         convertingMap = hashMapOf("A" to "B"),
     )
+
+    private fun request(fromApplicationId: Long) =
+        ValueConversionRequest(
+            displayName = "displayName",
+            fromApplicationId = fromApplicationId,
+            fromTypeId = "fromTypeId",
+            toApplicationId = "toApplicationId",
+            toTypeId = "toTypeId",
+            convertingMap = mapOf("A" to "B"),
+        )
 
     private companion object {
         val ACCESS_TO_2: (Long) -> Boolean = { it == 2L }
