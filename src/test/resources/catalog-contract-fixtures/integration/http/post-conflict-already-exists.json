@@ -2,7 +2,7 @@
   "id": "integration/post/conflict-already-exists",
   "domain": "integration",
   "surface": "POST /api/intern/integrasjoner",
-  "description": "Paret (sourceApplicationId, sourceApplicationIntegrationId) er unikt. Et duplikat gir 409 uten detail - ConflictException bærer ingen reason. Sjekken kjøres FØR autorisasjonssjekken, så et duplikat i en kildeapplikasjon brukeren ikke har tilgang til gir 409, ikke 403.",
+  "description": "Paret (sourceApplicationId, sourceApplicationIntegrationId) er unikt. Et duplikat gir 409 med detail, slik at frontend kan vise årsaken. Tilgangssjekken kjøres først, så bare en bruker med tilgang til kildeapplikasjonen får 409.",
   "request": {
     "method": "POST",
     "path": "/api/intern/integrasjoner",
@@ -17,7 +17,8 @@
     "contentType": "application/problem+json",
     "body": {
       "title": "Conflict",
-      "status": 409
+      "status": 409,
+      "detail": "Integration already exists"
     }
   }
 }

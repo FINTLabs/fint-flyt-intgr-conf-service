@@ -13,8 +13,11 @@ import org.springframework.web.server.ResponseStatusException
 class AuthorizationService(
     private val flytAccess: FlytAccess,
 ) {
+    fun hasAccessToSourceApplication(sourceApplicationId: Long): Boolean =
+        flytAccess.hasSourceApplication(sourceApplicationId)
+
     fun checkIfUserHasAccessToSourceApplication(sourceApplicationId: Long) {
-        if (!flytAccess.hasSourceApplication(sourceApplicationId)) {
+        if (!hasAccessToSourceApplication(sourceApplicationId)) {
             throw ResponseStatusException(
                 HttpStatus.FORBIDDEN,
                 "You do not have permission to access or modify data that is related to source application " +

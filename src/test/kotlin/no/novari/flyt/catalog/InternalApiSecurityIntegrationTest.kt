@@ -217,11 +217,21 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `gives 403 for a source application the user has no access to`() {
+    fun `gives the same 404 for an integration the user has no access to as for an unknown id`() {
         givenUserToken()
         AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
 
-        assertThat(get("/api/intern/integrasjoner/${saved.last().id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(get("/api/intern/integrasjoner/${saved.last().id}")).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(get("/api/intern/integrasjoner/${Long.MAX_VALUE}")).isEqualTo(HttpStatus.NOT_FOUND)
+    }
+
+    @Test
+    fun `gives 403 when filtering on a source application the user has no access to`() {
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertThat(get("/api/intern/integrasjoner?sourceApplicationId=$OTHER_SOURCE_APPLICATION_ID"))
+            .isEqualTo(HttpStatus.FORBIDDEN)
     }
 
     @Test

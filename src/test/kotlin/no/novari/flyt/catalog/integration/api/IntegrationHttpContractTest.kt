@@ -26,12 +26,14 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
@@ -71,6 +73,7 @@ class IntegrationHttpContractTest {
         integrationValidatorFactory = mock()
         authorizationService = mock()
         authentication = mock()
+        whenever(authorizationService.hasAccessToSourceApplication(any())).thenReturn(true)
 
         val updateValidationService =
             IntegrationUpdateValidationService(
@@ -171,6 +174,23 @@ class IntegrationHttpContractTest {
         verifyDeserializedRequestFor(fixture)
     }
 
+    @ParameterizedTest(name = "integrasjonen finnes: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `POST without access gives the same 403 whether or not the integration exists`(exists: Boolean) {
+        stubIntegrationExists(exists)
+        denyAccessToSourceApplication(1L)
+
+        HttpContractFixtureRunner(
+            mockMvc = mockMvc,
+            objectMapper = OBJECT_MAPPER,
+            customizeRequest = { it.principal(authentication) },
+        ).verify(CatalogContractFixtures.http("integration").single { it.id == "integration/post/forbidden" })
+
+        verify(integrationService, never())
+            .existsIntegrationBySourceApplicationIdAndSourceApplicationIntegrationId(any(), any())
+        verify(integrationService, never()).save(any())
+    }
+
     /**
      * Responsen kommer fra stubben, ikke fra det som ble lest inn, så den dekker ikke
      * request-kontrakten: et felt som forsvinner fra DTO-en ville blitt stille ignorert av Jackson.
@@ -188,6 +208,11 @@ class IntegrationHttpContractTest {
                         destination = "arkiv",
                     ),
                 )
+            }
+
+            "integration/patch/not-found-without-access" -> {
+                verify(integrationService, never()).updateById(any(), any())
+                verify(integrationValidatorFactory, never()).getPatchValidator(any(), anyOrNull())
             }
 
             "integration/patch/ok-activate" -> {
@@ -230,7 +255,9 @@ class IntegrationHttpContractTest {
                 whenever(integrationService.findById(123L)).thenReturn(null)
             }
 
-            "integration/get-by-id/forbidden" -> {
+            "integration/get-by-id/not-found-without-access",
+            "integration/patch/not-found-without-access",
+            -> {
                 whenever(integrationService.findById(1L)).thenReturn(integration())
                 denyAccessToSourceApplication(1L)
             }
@@ -253,6 +280,11 @@ class IntegrationHttpContractTest {
                         any(),
                     ),
                 ).thenReturn(true)
+            }
+
+            "integration/post/forbidden" -> {
+                stubIntegrationExists(true)
+                denyAccessToSourceApplication(1L)
             }
 
             "integration/post/unprocessable-missing-fields" -> {
@@ -308,7 +340,14 @@ class IntegrationHttpContractTest {
             .thenReturn(setOf(1L))
     }
 
+    private fun stubIntegrationExists(exists: Boolean) {
+        whenever(
+            integrationService.existsIntegrationBySourceApplicationIdAndSourceApplicationIntegrationId(any(), any()),
+        ).thenReturn(exists)
+    }
+
     private fun denyAccessToSourceApplication(sourceApplicationId: Long) {
+        whenever(authorizationService.hasAccessToSourceApplication(sourceApplicationId)).thenReturn(false)
         doThrow(
             ResponseStatusException(
                 HttpStatus.FORBIDDEN,
