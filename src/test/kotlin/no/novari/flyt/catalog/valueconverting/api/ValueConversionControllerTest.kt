@@ -228,6 +228,7 @@ class ValueConversionControllerTest {
     fun `getting value conversion by id should return conversion when found`() {
         val dto = validResponse(id = 1L)
         whenever(valueConversionService.findById(1L)).thenReturn(dto)
+        whenever(authorizationService.hasAccessToSourceApplication(dto.fromApplicationId)).thenReturn(true)
 
         val response = getController().getValueConversion(1L)
 
@@ -237,22 +238,15 @@ class ValueConversionControllerTest {
     }
 
     @Test
-    @DisplayName("throws forbidden if user does not have access to value conversion")
-    fun `getting value conversion by id should throw forbidden when user has no access`() {
-        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"))
-            .whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
-
+    @DisplayName("throws not found if user does not have access to value conversion")
+    fun `getting value conversion by id should throw not found when user has no access`() {
         whenever(valueConversionService.findById(1L))
             .thenReturn(validResponse(fromApplicationId = 1L))
 
         assertThatThrownBy { getController().getValueConversion(1L) }
-            .isInstanceOf(ResponseStatusException::class.java)
-            .hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN)
-            .hasMessageContaining("Forbidden")
+            .isInstanceOf(ValueConversionNotFoundException::class.java)
 
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
-        verify(valueConversionService).findById(1L)
+        verify(authorizationService).hasAccessToSourceApplication(1L)
     }
 
     @Test
@@ -270,11 +264,11 @@ class ValueConversionControllerTest {
     @DisplayName("deletes value conversion if found and user has access")
     fun `deleting value conversion should delete conversion when found and user has access`() {
         whenever(valueConversionService.findById(1L)).thenReturn(validResponse(id = 1L, fromApplicationId = 2L))
+        whenever(authorizationService.hasAccessToSourceApplication(2L)).thenReturn(true)
 
         getController().deleteValueConversion(1L)
 
         verify(valueConversionService).findById(1L)
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(2L)
         verify(valueConversionService).delete(1L)
     }
 
@@ -287,27 +281,20 @@ class ValueConversionControllerTest {
             .isInstanceOf(ValueConversionNotFoundException::class.java)
 
         verify(valueConversionService).findById(1L)
-        verify(authorizationService, never()).checkIfUserHasAccessToSourceApplication(any())
+        verify(authorizationService, never()).hasAccessToSourceApplication(any())
         verify(valueConversionService, never()).delete(any())
     }
 
     @Test
-    @DisplayName("throws forbidden when deleting value conversion without access")
-    fun `deleting value conversion should throw forbidden when user has no access`() {
-        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"))
-            .whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
-
+    @DisplayName("throws not found when deleting value conversion without access")
+    fun `deleting value conversion should throw not found when user has no access`() {
         whenever(valueConversionService.findById(1L))
             .thenReturn(validResponse(fromApplicationId = 1L))
 
         assertThatThrownBy { getController().deleteValueConversion(1L) }
-            .isInstanceOf(ResponseStatusException::class.java)
-            .hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN)
-            .hasMessageContaining("Forbidden")
+            .isInstanceOf(ValueConversionNotFoundException::class.java)
 
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
-        verify(valueConversionService).findById(1L)
+        verify(authorizationService).hasAccessToSourceApplication(1L)
         verify(valueConversionService, never()).delete(any())
     }
 
@@ -343,18 +330,19 @@ class ValueConversionControllerTest {
     }
 
     @Test
-    @DisplayName("updates value conversion if found and user has access to existing source application")
+    @DisplayName("updates value conversion if found and user has access to both source applications")
     fun `putting value conversion should update conversion when found and user has access`() {
         val request = validRequest(fromApplicationId = 99L)
         val existingResponse = validResponse(id = 1L, fromApplicationId = 2L)
         val updatedResponse = validResponse(id = 1L, fromApplicationId = 99L)
         whenever(valueConversionService.findById(1L)).thenReturn(existingResponse)
+        whenever(authorizationService.hasAccessToSourceApplication(2L)).thenReturn(true)
         whenever(valueConversionService.update(1L, request)).thenReturn(updatedResponse)
 
         val response = getController().putValueConversion(1L, request)
 
         verify(valueConversionService).findById(1L)
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(2L)
+        verify(authorizationService).checkIfUserHasAccessToSourceApplication(99L)
         verify(valueConversionService).update(1L, request)
         assertThat(response).isEqualTo(updatedResponse)
     }
@@ -369,28 +357,40 @@ class ValueConversionControllerTest {
             .isInstanceOf(ValueConversionNotFoundException::class.java)
 
         verify(valueConversionService).findById(1L)
+        verify(authorizationService, never()).hasAccessToSourceApplication(any())
         verify(authorizationService, never()).checkIfUserHasAccessToSourceApplication(any())
         verify(valueConversionService, never()).update(any(), any())
     }
 
     @Test
-    @DisplayName("throws forbidden when updating value conversion without access")
-    fun `putting value conversion should throw forbidden when user has no access`() {
+    @DisplayName("throws not found when updating value conversion without access")
+    fun `putting value conversion should throw not found when user has no access`() {
         val request = validRequest()
-        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"))
-            .whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
-
         whenever(valueConversionService.findById(1L))
             .thenReturn(validResponse(fromApplicationId = 1L))
 
         assertThatThrownBy { getController().putValueConversion(1L, request) }
+            .isInstanceOf(ValueConversionNotFoundException::class.java)
+
+        verify(authorizationService).hasAccessToSourceApplication(1L)
+        verify(valueConversionService, never()).update(any(), any())
+    }
+
+    @Test
+    @DisplayName("throws forbidden when moving value conversion to a source application without access")
+    fun `putting value conversion should throw forbidden without access to the requested source application`() {
+        val request = validRequest(fromApplicationId = 99L)
+        whenever(valueConversionService.findById(1L))
+            .thenReturn(validResponse(fromApplicationId = 1L))
+        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
+        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"))
+            .whenever(authorizationService)
+            .checkIfUserHasAccessToSourceApplication(99L)
+
+        assertThatThrownBy { getController().putValueConversion(1L, request) }
             .isInstanceOf(ResponseStatusException::class.java)
             .hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN)
-            .hasMessageContaining("Forbidden")
 
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
-        verify(valueConversionService).findById(1L)
         verify(valueConversionService, never()).update(any(), any())
     }
 }

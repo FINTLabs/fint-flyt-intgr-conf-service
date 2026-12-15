@@ -15,7 +15,6 @@ import no.novari.flyt.catalog.configuration.model.configuration.entities.Configu
 import no.novari.flyt.catalog.configuration.model.configuration.entities.ValueMapping
 import no.novari.flyt.catalog.configuration.validation.ConfigurationValidationContext
 import no.novari.flyt.catalog.configuration.validation.ConfigurationValidatorFactory
-import no.novari.flyt.catalog.configuration.validation.CouldNotFindIntegrationException
 import no.novari.flyt.catalog.contract.fixtures.CatalogContractFixtures
 import no.novari.flyt.catalog.contract.fixtures.FixtureObjectMapper
 import no.novari.flyt.catalog.contract.fixtures.HttpContractFixture
@@ -115,13 +114,14 @@ class ConfigurationHttpContractTest {
         verifyNothingChangedFor(fixture)
     }
 
-    /** A 403 for missing access must come before anything is saved or deleted. */
+    /** Missing access must be answered before anything is saved or deleted. */
     private fun verifyNothingChangedFor(fixture: HttpContractFixture) {
         if (fixture.id in
             setOf(
                 "configuration/post/forbidden",
-                "configuration/patch/forbidden-no-access",
-                "configuration/delete/forbidden-no-access",
+                "configuration/post/forbidden-unknown-integration",
+                "configuration/patch/not-found-without-access",
+                "configuration/delete/not-found-without-access",
             )
         ) {
             verify(configurationService, never()).save(any())
@@ -216,16 +216,18 @@ class ConfigurationHttpContractTest {
             }
 
             "configuration/list/forbidden-integration",
+            "configuration/list/forbidden-unknown-integration",
             "configuration/post/forbidden",
+            "configuration/post/forbidden-unknown-integration",
             -> {}
 
             "configuration/get-by-id/ok" -> {
                 whenever(configurationService.findById(1L, false)).thenReturn(configuration())
             }
 
-            "configuration/get-by-id/forbidden",
-            "configuration/patch/forbidden-no-access",
-            "configuration/delete/forbidden-no-access",
+            "configuration/get-by-id/not-found-without-access",
+            "configuration/patch/not-found-without-access",
+            "configuration/delete/not-found-without-access",
             -> {
                 whenever(configurationService.findById(eq(2L), any())).thenReturn(
                     configuration(
@@ -251,11 +253,6 @@ class ConfigurationHttpContractTest {
             "configuration/post/unprocessable-multiple-validation-errors",
             -> {
                 stubRealValidator()
-            }
-
-            "configuration/post/unprocessable-integration-not-found" -> {
-                whenever(configurationValidatorFactory.getValidator(eq(999L), any()))
-                    .thenThrow(CouldNotFindIntegrationException(999L))
             }
 
             "configuration/patch/not-found",
@@ -305,7 +302,7 @@ class ConfigurationHttpContractTest {
                 )
             }
 
-            "configuration/history-by-id/forbidden" -> {}
+            "configuration/history-by-id/not-found-without-access" -> {}
 
             else -> {
                 error(

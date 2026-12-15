@@ -1,0 +1,41 @@
+{
+  "id": "configuration/list/forbidden-unknown-integration",
+  "domain": "configuration",
+  "surface": "GET /api/intern/konfigurasjoner",
+  "description": "integrasjonId for en ukjent integrasjon gir det samme 403 som for en integrasjon brukeren ikke har tilgang til.",
+  "request": {
+    "method": "GET",
+    "path": "/api/intern/konfigurasjoner",
+    "queryParameters": {
+      "side": [
+        "0"
+      ],
+      "antall": [
+        "20"
+      ],
+      "sorteringFelt": [
+        "id"
+      ],
+      "sorteringRetning": [
+        "ASC"
+      ],
+      "integrasjonId": [
+        "999"
+      ]
+    }
+  },
+  "expectedResponse": {
+    "status": 403,
+    "contentType": "application/json",
+    "ignoredPaths": [
+      "$.timestamp"
+    ],
+    "body": {
+      "status": 403,
+      "error": "Forbidden",
+      "message": "You do not have access to integration with id=999",
+      "path": "/api/intern/konfigurasjoner",
+      "timestamp": "2026-01-15T09:00:00Z"
+    }
+  }
+}

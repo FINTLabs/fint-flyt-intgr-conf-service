@@ -203,6 +203,7 @@ class ValueConversionControllerWebMvcTest {
                 convertingMap = mapOf("C" to "D"),
             )
         whenever(valueConversionService.findById(1L)).thenReturn(existingResponse)
+        whenever(authorizationService.hasAccessToSourceApplication(existingResponse.fromApplicationId)).thenReturn(true)
         whenever(valueConversionService.update(1L, request)).thenReturn(updatedResponse)
 
         mockMvc
@@ -218,7 +219,7 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.fromApplicationId").value(2))
             .andExpect(jsonPath("$.convertingMap.C").value("D"))
 
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
+        verify(authorizationService).checkIfUserHasAccessToSourceApplication(2L)
         verify(valueConversionService).update(1L, request)
     }
 
@@ -243,16 +244,9 @@ class ValueConversionControllerWebMvcTest {
     }
 
     @Test
-    fun `putting value conversion without source application access should return forbidden problem detail`() {
+    fun `putting value conversion without source application access should return not found problem detail`() {
         val request = validRequest()
         whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=1",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
 
         mockMvc
             .perform(
@@ -260,17 +254,11 @@ class ValueConversionControllerWebMvcTest {
                     .principal(authentication)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(request)),
-            ).andExpect(status().isForbidden)
+            ).andExpect(status().isNotFound)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Forbidden"))
-            .andExpect(jsonPath("$.status").value(403))
-            .andExpect(
-                jsonPath("$.detail")
-                    .value(
-                        "You do not have permission to access or modify data that is related to source application " +
-                            "with id=1",
-                    ),
-            )
+            .andExpect(jsonPath("$.title").value("Not Found"))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.detail").value("Value conversion with id=1 was not found"))
 
         verify(valueConversionService, never()).update(any(), any())
     }
@@ -287,6 +275,7 @@ class ValueConversionControllerWebMvcTest {
                 convertingMap = mapOf("A " to "B", " A" to "C"),
             )
         whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
+        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
         whenever(valueConversionService.update(1L, request))
             .thenThrow(
                 ValueConversionValidationException(
@@ -329,6 +318,7 @@ class ValueConversionControllerWebMvcTest {
     @Test
     fun `deleting value conversion should return no content`() {
         whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
+        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
 
         mockMvc
             .perform(
@@ -337,7 +327,6 @@ class ValueConversionControllerWebMvcTest {
             ).andExpect(status().isNoContent)
             .andExpect(content().string(""))
 
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
         verify(valueConversionService).delete(1L)
     }
 
@@ -359,31 +348,18 @@ class ValueConversionControllerWebMvcTest {
     }
 
     @Test
-    fun `deleting value conversion without source application access should return forbidden problem detail`() {
+    fun `deleting value conversion without source application access should return not found problem detail`() {
         whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=1",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
 
         mockMvc
             .perform(
                 delete("/api/intern/value-convertings/1")
                     .principal(authentication),
-            ).andExpect(status().isForbidden)
+            ).andExpect(status().isNotFound)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Forbidden"))
-            .andExpect(jsonPath("$.status").value(403))
-            .andExpect(
-                jsonPath("$.detail")
-                    .value(
-                        "You do not have permission to access or modify data that is related to source application " +
-                            "with id=1",
-                    ),
-            )
+            .andExpect(jsonPath("$.title").value("Not Found"))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.detail").value("Value conversion with id=1 was not found"))
 
         verify(valueConversionService, never()).delete(any())
     }

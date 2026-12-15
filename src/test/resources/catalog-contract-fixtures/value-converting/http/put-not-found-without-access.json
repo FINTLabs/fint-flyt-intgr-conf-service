@@ -1,0 +1,29 @@
+{
+  "id": "value-converting/put/not-found-without-access",
+  "domain": "value-converting",
+  "surface": "PUT /api/intern/value-convertings/{id}",
+  "description": "Raden finnes, men brukeren har ikke tilgang til den lagrede radens kildeapplikasjon. Svaret er det samme 404 som for en ukjent id, og oppdateringen kjøres ikke.",
+  "request": {
+    "method": "PUT",
+    "path": "/api/intern/value-convertings/1",
+    "body": {
+      "displayName": "Display name",
+      "fromApplicationId": 1,
+      "fromTypeId": "fromType",
+      "toApplicationId": "toAppId",
+      "toTypeId": "toType",
+      "convertingMap": {
+        "A": "B"
+      }
+    }
+  },
+  "expectedResponse": {
+    "status": 404,
+    "contentType": "application/problem+json",
+    "body": {
+      "title": "Not Found",
+      "status": 404,
+      "detail": "Value conversion with id=1 was not found"
+    }
+  }
+}

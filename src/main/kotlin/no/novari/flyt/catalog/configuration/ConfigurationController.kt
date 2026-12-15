@@ -90,8 +90,7 @@ class ConfigurationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Configuration found"),
-            ApiResponse(responseCode = "403", description = "Source application access denied"),
-            ApiResponse(responseCode = "404", description = "Configuration not found"),
+            ApiResponse(responseCode = "404", description = "Configuration not found or no access to it"),
         ],
     )
     fun getConfiguration(
@@ -100,11 +99,7 @@ class ConfigurationController(
         @Parameter(description = "Exclude mapping content from the response")
         @RequestParam(name = "ekskluderMapping", required = false, defaultValue = "false") excludeMapping: Boolean,
     ): ConfigurationDto {
-        val configuration =
-            configurationService.findById(configurationId, excludeMapping)
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-        configurationAccess.checkAccessToIntegration(requireNotNull(configuration.integrationId))
-        return configuration
+        return findAccessibleConfiguration(configurationId, excludeMapping)
     }
 
     @PostMapping
@@ -112,14 +107,14 @@ class ConfigurationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Configuration created"),
-            ApiResponse(responseCode = "403", description = "Source application access denied"),
+            ApiResponse(responseCode = "403", description = "Integration unknown or access denied"),
             ApiResponse(responseCode = "422", description = "Invalid configuration"),
         ],
     )
     fun postConfiguration(
         @RequestBody configurationDto: ConfigurationDto,
     ): ConfigurationDto {
-        configurationAccess.checkAccessToNewConfiguration(requireNotNull(configurationDto.integrationId))
+        configurationAccess.checkAccessToIntegration(requireNotNull(configurationDto.integrationId))
         validateBeanConstraints(
             requireNotNull(configurationDto.integrationId),
             requireNotNull(configurationDto.integrationMetadataId),
@@ -135,9 +130,9 @@ class ConfigurationController(
             ApiResponse(responseCode = "200", description = "Configuration updated"),
             ApiResponse(
                 responseCode = "403",
-                description = "Source application access denied, or the configuration is completed",
+                description = "The configuration is completed",
             ),
-            ApiResponse(responseCode = "404", description = "Configuration not found"),
+            ApiResponse(responseCode = "404", description = "Configuration not found or no access to it"),
             ApiResponse(responseCode = "422", description = "Invalid configuration"),
         ],
     )
@@ -146,12 +141,8 @@ class ConfigurationController(
         @PathVariable configurationId: Long,
         @RequestBody configurationPatchDto: ConfigurationPatchDto,
     ): ConfigurationDto {
-        val configurationDto =
-            configurationService.findById(configurationId, false)
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-
         // Access before the completed check, so a 403 for a completed configuration says nothing to others.
-        configurationAccess.checkAccessToIntegration(requireNotNull(configurationDto.integrationId))
+        val configurationDto = findAccessibleConfiguration(configurationId, excludeMapping = false)
         validateIsNotCompleted(configurationDto)
 
         val configurationDtoBuilder =
@@ -181,23 +172,29 @@ class ConfigurationController(
             ApiResponse(responseCode = "204", description = "Configuration deleted"),
             ApiResponse(
                 responseCode = "403",
-                description = "Source application access denied, or the configuration is completed",
+                description = "The configuration is completed",
             ),
-            ApiResponse(responseCode = "404", description = "Configuration not found"),
+            ApiResponse(responseCode = "404", description = "Configuration not found or no access to it"),
         ],
     )
     fun deleteConfiguration(
         @Parameter(description = "Configuration identifier")
         @PathVariable configurationId: Long,
     ) {
-        val configurationDto =
-            configurationService.findById(configurationId, true)
-                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-
-        configurationAccess.checkAccessToIntegration(requireNotNull(configurationDto.integrationId))
+        val configurationDto = findAccessibleConfiguration(configurationId, excludeMapping = true)
         validateIsNotCompleted(configurationDto)
         configurationService.deleteById(configurationId)
     }
+
+    // The same 404 with and without access, so the status does not tell a user without access that the id exists.
+    private fun findAccessibleConfiguration(
+        configurationId: Long,
+        excludeMapping: Boolean,
+    ): ConfigurationDto =
+        configurationService
+            .findById(configurationId, excludeMapping)
+            ?.takeIf { it.integrationId?.let(configurationAccess::hasAccessToIntegration) == true }
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
     private fun validateIsNotCompleted(configurationDto: ConfigurationDto) {
         if (configurationDto.completed) {

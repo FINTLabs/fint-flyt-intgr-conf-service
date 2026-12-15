@@ -42,15 +42,12 @@ class ValueConversionHistoryControllerTest {
     }
 
     @Test
-    fun `checkAccess should pass through to authorizationService when value conversion exists`() {
+    fun `checkAccess should pass when the user has access to the value conversion`() {
         val valueConversion = ValueConversion(id = 1L, fromApplicationId = 42L)
         whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.of(valueConversion))
+        whenever(authorizationService.hasAccessToSourceApplication(42L)).thenReturn(true)
 
         getController().checkAccess(authentication, 1L)
-
-        org.mockito.kotlin
-            .verify(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(42L)
     }
 
     @Test
@@ -62,16 +59,13 @@ class ValueConversionHistoryControllerTest {
     }
 
     @Test
-    fun `checkAccess should propagate forbidden from authorizationService`() {
+    fun `checkAccess should throw the same not found when the user has no access`() {
         val valueConversion = ValueConversion(id = 1L, fromApplicationId = 42L)
         whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.of(valueConversion))
-        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN, "Forbidden"))
-            .whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(42L)
+        whenever(authorizationService.hasAccessToSourceApplication(42L)).thenReturn(false)
 
         assertThatThrownBy { getController().checkAccess(authentication, 1L) }
-            .isInstanceOf(ResponseStatusException::class.java)
-            .hasFieldOrPropertyWithValue("statusCode", HttpStatus.FORBIDDEN)
+            .isInstanceOf(ValueConversionNotFoundException::class.java)
     }
 
     @Test

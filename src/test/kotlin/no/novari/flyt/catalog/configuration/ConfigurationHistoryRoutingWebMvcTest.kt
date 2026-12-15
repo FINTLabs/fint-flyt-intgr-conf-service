@@ -90,6 +90,7 @@ class ConfigurationHistoryRoutingWebMvcTest {
     @Test
     fun `GET id history routes to history for numeric id`() {
         whenever(configurationRepository.findById(5L)).thenReturn(Optional.of(Configuration(integrationId = 1L)))
+        whenever(configurationAccess.hasAccessToIntegration(1L)).thenReturn(true)
         whenever(configurationHistoryService.findHistory(eq(5L), any(), any()))
             .thenReturn(PageImpl(emptyList<HistoryEntryDto<ConfigurationSnapshot>>()))
 
@@ -111,6 +112,7 @@ class ConfigurationHistoryRoutingWebMvcTest {
                     .integrationMetadataId(2L)
                     .build(),
             )
+        whenever(configurationAccess.hasAccessToIntegration(1L)).thenReturn(true)
 
         mockMvc
             .perform(get("/api/intern/konfigurasjoner/5").principal(authentication))

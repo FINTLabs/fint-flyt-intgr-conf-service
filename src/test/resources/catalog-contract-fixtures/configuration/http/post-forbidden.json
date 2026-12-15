@@ -2,7 +2,7 @@
   "id": "configuration/post/forbidden",
   "domain": "configuration",
   "surface": "POST /api/intern/konfigurasjoner",
-  "description": "En ny konfigurasjon for en integrasjon i en kildeapplikasjon brukeren ikke har tilgang til gir 403 før validering, og ingenting lagres (FFS-2431). En ukjent integrasjon gir fortsatt 422, se post/unprocessable-integration-not-found.",
+  "description": "En ny konfigurasjon for en integrasjon i en kildeapplikasjon brukeren ikke har tilgang til gir 403 før validering, og ingenting lagres. En ukjent integrasjon gir det samme svaret, se post/forbidden-unknown-integration.",
   "request": {
     "method": "POST",
     "path": "/api/intern/konfigurasjoner",
@@ -33,7 +33,7 @@
     "body": {
       "status": 403,
       "error": "Forbidden",
-      "message": "You do not have permission to access or modify data that is related to source application with id=2",
+      "message": "You do not have access to integration with id=20",
       "path": "/api/intern/konfigurasjoner",
       "timestamp": "2026-01-15T09:00:00Z"
     }

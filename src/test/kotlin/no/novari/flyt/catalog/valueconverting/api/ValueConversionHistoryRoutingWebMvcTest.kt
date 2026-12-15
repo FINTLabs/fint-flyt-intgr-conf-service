@@ -91,6 +91,7 @@ class ValueConversionHistoryRoutingWebMvcTest {
     fun `GET id history routes to history for numeric id`() {
         whenever(valueConversionRepository.findById(5L))
             .thenReturn(Optional.of(ValueConversion(id = 5L, fromApplicationId = 1L)))
+        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
         whenever(valueConversionHistoryService.findHistory(eq(5L), any(), any()))
             .thenReturn(PageImpl(emptyList<HistoryEntryDto<ValueConversionSnapshot>>()))
 
@@ -113,6 +114,7 @@ class ValueConversionHistoryRoutingWebMvcTest {
                 toTypeId = "toType",
             ),
         )
+        whenever(authorizationService.hasAccessToSourceApplication(1L)).thenReturn(true)
 
         mockMvc
             .perform(get("/api/intern/value-convertings/5").principal(authentication))
@@ -123,29 +125,18 @@ class ValueConversionHistoryRoutingWebMvcTest {
     }
 
     @Test
-    fun `GET id history without source application access should return forbidden problem detail`() {
+    fun `GET id history without source application access should return not found problem detail`() {
         whenever(valueConversionRepository.findById(5L))
             .thenReturn(Optional.of(ValueConversion(id = 5L, fromApplicationId = 3L)))
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=3",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(3L)
 
         mockMvc
             .perform(get("/api/intern/value-convertings/5/history").principal(authentication))
-            .andExpect(status().isForbidden)
+            .andExpect(status().isNotFound)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Forbidden"))
-            .andExpect(jsonPath("$.status").value(403))
-            .andExpect(
-                jsonPath("$.detail")
-                    .value(
-                        "You do not have permission to access or modify data that is related to source application " +
-                            "with id=3",
-                    ),
-            )
+            .andExpect(jsonPath("$.title").value("Not Found"))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.detail").value("Value conversion with id=5 was not found"))
+
+        verify(valueConversionHistoryService, never()).findHistory(any(), any(), any())
     }
 }

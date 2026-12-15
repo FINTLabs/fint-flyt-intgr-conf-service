@@ -1,14 +1,14 @@
 {
-  "id": "value-converting/put/forbidden",
+  "id": "value-converting/put/forbidden-requested-source-application",
   "domain": "value-converting",
   "surface": "PUT /api/intern/value-convertings/{id}",
-  "description": "Manglende tilgang til den lagrede radens kildeapplikasjon gir 403, og oppdateringen kjøres ikke.",
+  "description": "Brukeren har tilgang til den lagrede radens kildeapplikasjon, men ikke til kildeapplikasjonen i forespørselen. Det gir 403, og raden flyttes ikke.",
   "request": {
     "method": "PUT",
     "path": "/api/intern/value-convertings/1",
     "body": {
       "displayName": "Display name",
-      "fromApplicationId": 1,
+      "fromApplicationId": 2,
       "fromTypeId": "fromType",
       "toApplicationId": "toAppId",
       "toTypeId": "toType",
@@ -23,7 +23,7 @@
     "body": {
       "title": "Forbidden",
       "status": 403,
-      "detail": "You do not have permission to access or modify data that is related to source application with id=1"
+      "detail": "You do not have permission to access or modify data that is related to source application with id=2"
     }
   }
 }

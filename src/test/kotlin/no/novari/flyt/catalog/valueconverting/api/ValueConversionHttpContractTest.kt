@@ -26,6 +26,7 @@ import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
@@ -65,6 +66,7 @@ class ValueConversionHttpContractTest {
         authorizationService = mock()
         valueConversionHistoryService = mock()
         authentication = mock()
+        whenever(authorizationService.hasAccessToSourceApplication(any())).thenReturn(true)
 
         mockMvc =
             MockMvcBuilders
@@ -117,6 +119,20 @@ class ValueConversionHttpContractTest {
                 verify(valueConversionService).update(eq(1L), updated.capture())
 
                 assertThat(updated.firstValue).usingRecursiveComparison().isEqualTo(updatedRequest())
+            }
+
+            "value-converting/put/not-found-without-access",
+            "value-converting/put/forbidden-requested-source-application",
+            -> {
+                verify(valueConversionService, never()).update(any(), any())
+            }
+
+            "value-converting/delete/not-found-without-access" -> {
+                verify(valueConversionService, never()).delete(any())
+            }
+
+            "value-converting/history-by-id/not-found-without-access" -> {
+                verify(valueConversionHistoryService, never()).findHistory(any(), any(), any())
             }
         }
     }
@@ -173,12 +189,17 @@ class ValueConversionHttpContractTest {
                 whenever(valueConversionService.findById(123L)).thenReturn(null)
             }
 
-            "value-converting/get-by-id/forbidden",
-            "value-converting/delete/forbidden",
-            "value-converting/put/forbidden",
+            "value-converting/get-by-id/not-found-without-access",
+            "value-converting/delete/not-found-without-access",
+            "value-converting/put/not-found-without-access",
             -> {
                 whenever(valueConversionService.findById(1L)).thenReturn(response())
                 denyAccessToSourceApplication(1L)
+            }
+
+            "value-converting/put/forbidden-requested-source-application" -> {
+                whenever(valueConversionService.findById(1L)).thenReturn(response())
+                denyAccessToSourceApplication(2L)
             }
 
             "value-converting/post/ok",
@@ -325,7 +346,7 @@ class ValueConversionHttpContractTest {
                 )
             }
 
-            "value-converting/history-by-id/forbidden" -> {
+            "value-converting/history-by-id/not-found-without-access" -> {
                 stubExistingValueConversion(id = 5L, fromApplicationId = 3L)
                 denyAccessToSourceApplication(3L)
             }
@@ -371,6 +392,7 @@ class ValueConversionHttpContractTest {
         .thenReturn(Optional.of(ValueConversion(id = id, fromApplicationId = fromApplicationId)))
 
     private fun denyAccessToSourceApplication(sourceApplicationId: Long) {
+        whenever(authorizationService.hasAccessToSourceApplication(sourceApplicationId)).thenReturn(false)
         doThrow(
             ResponseStatusException(
                 HttpStatus.FORBIDDEN,

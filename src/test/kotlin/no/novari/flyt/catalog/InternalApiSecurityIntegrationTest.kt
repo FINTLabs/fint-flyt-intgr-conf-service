@@ -286,26 +286,29 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `gives 403 for a configuration in another source application and deletes nothing (FFS-2431)`() {
+    fun `gives the same 404 for a configuration without access as for an unknown id and deletes nothing`() {
         val (_, other) = configurations()
         givenUserToken()
         AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
 
-        assertThat(get("/api/intern/konfigurasjoner/${other.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(get("/api/intern/konfigurasjoner/${other.id}")).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(get("/api/intern/konfigurasjoner/${Long.MAX_VALUE}")).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(get("/api/intern/konfigurasjoner/${other.id}/history?page=0&size=20"))
-            .isEqualTo(HttpStatus.FORBIDDEN)
+            .isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(get("/api/intern/konfigurasjoner/${Long.MAX_VALUE}/history?page=0&size=20"))
+            .isEqualTo(HttpStatus.NOT_FOUND)
         val deleted =
             client()
                 .delete()
                 .uri("/api/intern/konfigurasjoner/${other.id}")
                 .headers { it.setBearerAuth("token") }
                 .exchange { _, response -> response.statusCode }
-        assertThat(deleted).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(deleted).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(configurationRepository.existsById(other.id!!)).isTrue()
     }
 
     @Test
-    fun `gives 403 when the configuration's source application cannot be determined (FFS-2431)`() {
+    fun `gives 404 when the configuration's source application cannot be determined`() {
         // The entity requires a source application, but the column allows NULL, as in older data.
         val withoutSourceApplication = integration(OTHER_SOURCE_APPLICATION_ID).also { saved += it }
         JdbcTemplate(integrationDataSource)
@@ -315,9 +318,9 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         givenUserToken()
         AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
 
-        assertThat(get("/api/intern/konfigurasjoner/${orphan.id}")).isEqualTo(HttpStatus.FORBIDDEN)
-        assertThat(get("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.FORBIDDEN)
-        assertThat(delete("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.FORBIDDEN)
+        assertThat(get("/api/intern/konfigurasjoner/${orphan.id}")).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(get("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.NOT_FOUND)
+        assertThat(delete("/api/intern/konfigurasjoner/${unowned.id}")).isEqualTo(HttpStatus.NOT_FOUND)
         assertThat(configurationRepository.existsById(unowned.id!!)).isTrue()
     }
 

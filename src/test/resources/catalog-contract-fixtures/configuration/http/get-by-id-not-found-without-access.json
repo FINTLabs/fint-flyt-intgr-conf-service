@@ -1,8 +1,8 @@
 {
-  "id": "configuration/get-by-id/forbidden",
+  "id": "configuration/get-by-id/not-found-without-access",
   "domain": "configuration",
   "surface": "GET /api/intern/konfigurasjoner/{id}",
-  "description": "Konfigurasjonen finnes, men tilhører en integrasjon i en kildeapplikasjon brukeren ikke har tilgang til (FFS-2431). 403 med kildeapplikasjons-id-en til integrasjonen i meldingen, som for value-converting.",
+  "description": "Konfigurasjonen finnes, men tilhører en integrasjon i en kildeapplikasjon brukeren ikke har tilgang til. Svaret er det samme 404 som for en ukjent id, så statuskoden viser ikke om konfigurasjonen finnes.",
   "request": {
     "method": "GET",
     "path": "/api/intern/konfigurasjoner/2",
@@ -13,15 +13,15 @@
     }
   },
   "expectedResponse": {
-    "status": 403,
+    "status": 404,
     "contentType": "application/json",
     "ignoredPaths": [
       "$.timestamp"
     ],
     "body": {
-      "status": 403,
-      "error": "Forbidden",
-      "message": "You do not have permission to access or modify data that is related to source application with id=2",
+      "status": 404,
+      "error": "Not Found",
+      "message": "404 NOT_FOUND",
       "path": "/api/intern/konfigurasjoner/2",
       "timestamp": "2026-01-15T09:00:00Z"
     }

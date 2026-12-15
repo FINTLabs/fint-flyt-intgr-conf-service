@@ -27,11 +27,12 @@ class ValueConversionHistoryController(
         authentication: Authentication,
         id: Long,
     ) {
-        val valueConversion =
-            valueConversionRepository
-                .findByIdOrNull(id)
-                ?: throw ValueConversionNotFoundException(id)
-        authorizationService.checkIfUserHasAccessToSourceApplication(checkNotNull(valueConversion.fromApplicationId))
+        // The same 404 with and without access, so the status does not show whether the id exists.
+        valueConversionRepository
+            .findByIdOrNull(id)
+            ?.fromApplicationId
+            ?.takeIf(authorizationService::hasAccessToSourceApplication)
+            ?: throw ValueConversionNotFoundException(id)
     }
 
     public override fun additionalFilter(authentication: Authentication): AuditPropertyFilter =

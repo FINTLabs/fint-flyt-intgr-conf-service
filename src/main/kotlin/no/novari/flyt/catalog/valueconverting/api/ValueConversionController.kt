@@ -75,8 +75,10 @@ class ValueConversionController(
             [
                 ApiResponse(responseCode = "200", description = "Verdikonverteringen."),
                 ApiResponse(responseCode = "401", description = "Mangler gyldig autentisering."),
-                ApiResponse(responseCode = "403", description = "Brukeren har ikke tilgang."),
-                ApiResponse(responseCode = "404", description = "Verdikonverteringen finnes ikke."),
+                ApiResponse(
+                    responseCode = "404",
+                    description = "Verdikonverteringen finnes ikke, eller brukeren har ikke tilgang.",
+                ),
             ],
     )
     fun getValueConversion(
@@ -84,13 +86,7 @@ class ValueConversionController(
         @PathVariable
         valueConversionId: Long,
     ): ValueConversionResponse {
-        val valueConversion =
-            valueConversionService.findById(valueConversionId)
-                ?: throw ValueConversionNotFoundException(valueConversionId)
-
-        authorizationService.checkIfUserHasAccessToSourceApplication(valueConversion.fromApplicationId)
-
-        return valueConversion
+        return findAccessibleValueConversion(valueConversionId)
     }
 
     @PostMapping
@@ -119,8 +115,14 @@ class ValueConversionController(
             [
                 ApiResponse(responseCode = "200", description = "Verdikonverteringen ble oppdatert."),
                 ApiResponse(responseCode = "401", description = "Mangler gyldig autentisering."),
-                ApiResponse(responseCode = "403", description = "Brukeren har ikke tilgang."),
-                ApiResponse(responseCode = "404", description = "Verdikonverteringen finnes ikke."),
+                ApiResponse(
+                    responseCode = "403",
+                    description = "Brukeren har ikke tilgang til kildeapplikasjonen i forespørselen.",
+                ),
+                ApiResponse(
+                    responseCode = "404",
+                    description = "Verdikonverteringen finnes ikke, eller brukeren har ikke tilgang.",
+                ),
                 ApiResponse(responseCode = "422", description = "Forespørselen kunne ikke valideres."),
             ],
     )
@@ -130,11 +132,9 @@ class ValueConversionController(
         valueConversionId: Long,
         @Valid @RequestBody valueConversionRequest: ValueConversionRequest,
     ): ValueConversionResponse {
-        val valueConversion =
-            valueConversionService.findById(valueConversionId)
-                ?: throw ValueConversionNotFoundException(valueConversionId)
-
-        authorizationService.checkIfUserHasAccessToSourceApplication(valueConversion.fromApplicationId)
+        findAccessibleValueConversion(valueConversionId)
+        // The request may move the value conversion to another source application, which the user must also have.
+        authorizationService.checkIfUserHasAccessToSourceApplication(valueConversionRequest.fromApplicationId)
 
         return valueConversionService.update(valueConversionId, valueConversionRequest)
     }
@@ -147,8 +147,10 @@ class ValueConversionController(
             [
                 ApiResponse(responseCode = "204", description = "Verdikonverteringen ble slettet."),
                 ApiResponse(responseCode = "401", description = "Mangler gyldig autentisering."),
-                ApiResponse(responseCode = "403", description = "Brukeren har ikke tilgang."),
-                ApiResponse(responseCode = "404", description = "Verdikonverteringen finnes ikke."),
+                ApiResponse(
+                    responseCode = "404",
+                    description = "Verdikonverteringen finnes ikke, eller brukeren har ikke tilgang.",
+                ),
             ],
     )
     fun deleteValueConversion(
@@ -156,12 +158,15 @@ class ValueConversionController(
         @PathVariable
         valueConversionId: Long,
     ) {
-        val valueConversion =
-            valueConversionService.findById(valueConversionId)
-                ?: throw ValueConversionNotFoundException(valueConversionId)
-
-        authorizationService.checkIfUserHasAccessToSourceApplication(valueConversion.fromApplicationId)
+        findAccessibleValueConversion(valueConversionId)
 
         valueConversionService.delete(valueConversionId)
     }
+
+    // The same 404 with and without access, so the status does not tell a user without access that the id exists.
+    private fun findAccessibleValueConversion(valueConversionId: Long): ValueConversionResponse =
+        valueConversionService
+            .findById(valueConversionId)
+            ?.takeIf { authorizationService.hasAccessToSourceApplication(it.fromApplicationId) }
+            ?: throw ValueConversionNotFoundException(valueConversionId)
 }

@@ -1,8 +1,8 @@
 {
-  "id": "configuration/history-by-id/forbidden",
+  "id": "configuration/history-by-id/not-found-without-access",
   "domain": "configuration",
   "surface": "GET /api/intern/konfigurasjoner/{id}/history",
-  "description": "checkAccess slår opp konfigurasjonen og integrasjonen før historikken hentes, og gir 403 for en kildeapplikasjon brukeren ikke har tilgang til (FFS-2431).",
+  "description": "checkAccess slår opp konfigurasjonen og integrasjonen før historikken hentes. Uten tilgang til kildeapplikasjonen er svaret det samme 404 som for en ukjent id.",
   "request": {
     "method": "GET",
     "path": "/api/intern/konfigurasjoner/2/history",
@@ -16,15 +16,15 @@
     }
   },
   "expectedResponse": {
-    "status": 403,
+    "status": 404,
     "contentType": "application/json",
     "ignoredPaths": [
       "$.timestamp"
     ],
     "body": {
-      "status": 403,
-      "error": "Forbidden",
-      "message": "You do not have permission to access or modify data that is related to source application with id=2",
+      "status": 404,
+      "error": "Not Found",
+      "message": "404 NOT_FOUND",
       "path": "/api/intern/konfigurasjoner/2/history",
       "timestamp": "2026-01-15T09:00:00Z"
     }
