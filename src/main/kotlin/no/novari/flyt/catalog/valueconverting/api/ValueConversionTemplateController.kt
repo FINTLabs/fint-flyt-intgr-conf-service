@@ -2,6 +2,8 @@ package no.novari.flyt.catalog.valueconverting.api
 
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
+import no.novari.flyt.catalog.template.ArchiveTemplateService
+import no.novari.flyt.catalog.template.model.ObjectTemplate
 import no.novari.flyt.catalog.template.model.Selectable
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate.ApplicationAndType
@@ -15,6 +17,7 @@ import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate.Na
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate.OptionSource
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate.OptionSourceType.AUTHORIZED_SOURCE_APPLICATIONS
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate.SelectField
+import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionTemplate.TargetType
 import no.novari.flyt.security.UrlPaths.INTERNAL_API
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
@@ -23,13 +26,65 @@ import org.springframework.web.bind.annotation.RestController
 @RestController
 @RequestMapping("$INTERNAL_API/value-convertings/template")
 @Tag(name = "Value conversions", description = "Administrasjon av verdikonverteringer mellom applikasjoner.")
-class ValueConversionTemplateController {
+class ValueConversionTemplateController(
+    archiveTemplateService: ArchiveTemplateService,
+) {
+    private val renderedTemplate by lazy {
+        val archiveRoot = requireNotNull(archiveTemplateService.createTemplate().rootObjectTemplate)
+        baseTemplate.copy(
+            targetTypes =
+                archiveRoot
+                    .targetTypes(isRoot = true)
+                    .distinctBy(TargetType::value)
+                    .sortedBy(TargetType::displayName),
+        )
+    }
+
     @GetMapping
     @Operation(summary = "Hent skjemamal for verdikonverteringer")
-    fun getTemplate(): ValueConversionTemplate = template
+    fun getTemplate(): ValueConversionTemplate = renderedTemplate
+
+    private fun ObjectTemplate.targetTypes(isRoot: Boolean = false): List<TargetType> =
+        buildList {
+            selectableValueTemplates.forEach { field ->
+                val config = requireNotNull(field.elementConfig)
+                val key = requireNotNull(config.key)
+                // Sakslogikk controls archive dispatch and does not describe a resource or codelist.
+                if (isRoot && key == "type") return@forEach
+
+                val selection = requireNotNull(field.template)
+                val resource =
+                    selection.referenceTemplate
+                        ?.urlTemplate
+                        ?.substringBefore("/{identifierType}")
+                        ?.substringAfterLast('/')
+                        ?: selection.selectablesSources
+                            .orEmpty()
+                            .singleOrNull()
+                            ?.urlTemplate
+                            ?.substringAfterLast('/')
+                add(
+                    TargetType(
+                        value = if (key == "filformat") key else resource ?: key,
+                        displayName =
+                            if (resource == "arkivressurs") {
+                                "Arkivressurs"
+                            } else {
+                                requireNotNull(config.displayName)
+                            },
+                        archiveFieldKey = key,
+                        selection = selection,
+                    ),
+                )
+            }
+
+            objectTemplates.forEach { addAll(requireNotNull(it.template).targetTypes()) }
+            objectCollectionTemplates.forEach { addAll(requireNotNull(it.template?.elementTemplate).targetTypes()) }
+        }
 
     private companion object {
-        val template =
+        // Clients using the original form contract can keep using the existing options during rollout.
+        val baseTemplate =
             ValueConversionTemplate(
                 translationKeyPrefix = "pages.valueConverting",
                 name =
