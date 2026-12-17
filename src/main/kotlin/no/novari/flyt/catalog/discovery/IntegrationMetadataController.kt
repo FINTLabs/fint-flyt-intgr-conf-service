@@ -112,21 +112,20 @@ class IntegrationMetadataController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Instance metadata found"),
-            ApiResponse(responseCode = "403", description = "Source application access denied"),
-            ApiResponse(responseCode = "404", description = "Integration metadata not found"),
+            ApiResponse(responseCode = "404", description = "Integration metadata not found or no access to it"),
         ],
     )
     fun getInstanceElementMetadataForIntegrationMetadataWithId(
         @Parameter(description = "Integration metadata identifier")
         @PathVariable metadataId: Long,
     ): ResponseEntity<InstanceMetadataContentDto> {
+        // The same 404 with and without access, so the status does not show whether the id exists.
+        val hasSourceApplication = authorizationService.sourceApplicationAccess()
         val integrationMetadataDto =
-            integrationMetadataService.getById(metadataId)
+            integrationMetadataService
+                .getById(metadataId)
+                ?.takeIf { it.sourceApplicationId?.let(hasSourceApplication) == true }
                 ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
-
-        authorizationService.checkIfUserHasAccessToSourceApplication(
-            requireNotNull(integrationMetadataDto.sourceApplicationId),
-        )
 
         // Metadata without instance metadata still gives 200 with an empty body.
         return ResponseEntity.ok().body(integrationMetadataDto.instanceMetadata)

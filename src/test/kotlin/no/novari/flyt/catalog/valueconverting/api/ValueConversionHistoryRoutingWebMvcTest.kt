@@ -84,13 +84,14 @@ class ValueConversionHistoryRoutingWebMvcTest {
             .andExpect(status().isOk)
 
         verify(valueConversionHistoryService).findAllHistory(any(), any(), any())
-        verify(valueConversionService, never()).findById(any())
+        verify(valueConversionService, never()).findById(any(), any())
     }
 
     @Test
     fun `GET id history routes to history for numeric id`() {
         whenever(valueConversionRepository.findById(5L))
             .thenReturn(Optional.of(ValueConversion(id = 5L, fromApplicationId = 1L)))
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
         whenever(valueConversionHistoryService.findHistory(eq(5L), any(), any()))
             .thenReturn(PageImpl(emptyList<HistoryEntryDto<ValueConversionSnapshot>>()))
 
@@ -103,7 +104,7 @@ class ValueConversionHistoryRoutingWebMvcTest {
 
     @Test
     fun `GET numeric id routes to getValueConversion and not to history`() {
-        whenever(valueConversionService.findById(5L)).thenReturn(
+        whenever(valueConversionService.findById(eq(5L), any())).thenReturn(
             ValueConversionResponse(
                 id = 5L,
                 displayName = "name",
@@ -113,39 +114,30 @@ class ValueConversionHistoryRoutingWebMvcTest {
                 toTypeId = "toType",
             ),
         )
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
 
         mockMvc
             .perform(get("/api/intern/value-convertings/5").principal(authentication))
             .andExpect(status().isOk)
 
-        verify(valueConversionService).findById(5L)
+        verify(valueConversionService).findById(eq(5L), any())
         verify(valueConversionHistoryService, never()).findHistory(any(), any(), any())
     }
 
     @Test
-    fun `GET id history without source application access should return forbidden problem detail`() {
+    fun `GET id history without source application access should return not found problem detail`() {
         whenever(valueConversionRepository.findById(5L))
             .thenReturn(Optional.of(ValueConversion(id = 5L, fromApplicationId = 3L)))
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=3",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(3L)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 3L }
 
         mockMvc
             .perform(get("/api/intern/value-convertings/5/history").principal(authentication))
-            .andExpect(status().isForbidden)
+            .andExpect(status().isNotFound)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Forbidden"))
-            .andExpect(jsonPath("$.status").value(403))
-            .andExpect(
-                jsonPath("$.detail")
-                    .value(
-                        "You do not have permission to access or modify data that is related to source application " +
-                            "with id=3",
-                    ),
-            )
+            .andExpect(jsonPath("$.title").value("Not Found"))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.detail").value("Value conversion with id=5 was not found"))
+
+        verify(valueConversionHistoryService, never()).findHistory(any(), any(), any())
     }
 }

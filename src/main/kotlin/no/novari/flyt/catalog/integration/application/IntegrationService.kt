@@ -149,6 +149,16 @@ class IntegrationService(
             ?.let(integrationMappingService::toDto)
     }
 
+    /** Null also without access or source application, checked before mapping (which requires a source application). */
+    fun findById(
+        integrationId: Long,
+        hasSourceApplication: (Long) -> Boolean,
+    ): IntegrationDto? =
+        integrationRepository
+            .findByIdOrNull(integrationId)
+            ?.takeIf { it.sourceApplicationId?.let(hasSourceApplication) == true }
+            ?.let(integrationMappingService::toDto)
+
     fun findIntegrationBySourceApplicationIdAndSourceApplicationIntegrationId(
         sourceApplicationId: Long,
         sourceApplicationIntegrationId: String,

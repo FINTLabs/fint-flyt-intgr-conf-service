@@ -1,6 +1,7 @@
 package no.novari.flyt.catalog.valueconverting.application
 
 import no.novari.flyt.audit.actor.ActorDisplayResolver
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
@@ -92,28 +93,32 @@ class ValueConversionServiceTest {
 
     @Test
     fun `finding by existing id should return response`() {
-        val valueConversionId = 1L
         val expectedResponse = mock<ValueConversionResponse>()
-        whenever(valueConversionRepository.findById(valueConversionId)).thenReturn(Optional.of(mock<ValueConversion>()))
+        whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.of(stored()))
         whenever(actorDisplayResolver.resolve(anyOrNull())).thenReturn(null)
         whenever(valueConversionMapper.toResponse(any(), any(), anyOrNull(), anyOrNull())).thenReturn(expectedResponse)
 
-        val result = service.findById(valueConversionId)
+        val result = service.findById(1L, ACCESS_TO_2)
 
-        verify(valueConversionRepository).findById(valueConversionId)
         verify(valueConversionMapper).toResponse(any(), eq(true), anyOrNull(), anyOrNull())
         assertEquals(expectedResponse, result)
     }
 
     @Test
     fun `finding by non existing id should return null`() {
-        val valueConversionId = 1L
-        whenever(valueConversionRepository.findById(valueConversionId)).thenReturn(Optional.empty())
+        whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.empty())
 
-        val result = service.findById(valueConversionId)
+        assertNull(service.findById(1L, ACCESS_TO_2))
+    }
 
-        verify(valueConversionRepository).findById(valueConversionId)
-        assertNull(result)
+    @Test
+    fun `finding without access or without source application should return null before mapping`() {
+        whenever(valueConversionRepository.findById(1L)).thenReturn(Optional.of(stored()))
+        whenever(valueConversionRepository.findById(2L)).thenReturn(Optional.of(stored(fromApplicationId = null)))
+
+        assertNull(service.findById(1L) { false })
+        assertNull(service.findById(2L) { true })
+        verify(valueConversionMapper, never()).toResponse(any(), any(), anyOrNull(), anyOrNull())
     }
 
     @Test
@@ -137,73 +142,97 @@ class ValueConversionServiceTest {
     }
 
     @Test
-    fun `updating existing value conversion should update entity and return saved response`() {
-        val valueConversionId = 1L
-        val request = mock<ValueConversionRequest>()
-        val existingValueConversion = mock<ValueConversion>()
+    fun `updating existing value conversion should update the locked row and return saved response`() {
+        val request = request(fromApplicationId = 2L)
+        val existingValueConversion = stored()
         val savedValueConversion = mock<ValueConversion>()
         val expectedResponse = mock<ValueConversionResponse>()
 
-        whenever(valueConversionRepository.findById(valueConversionId)).thenReturn(Optional.of(existingValueConversion))
+        whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(existingValueConversion)
         whenever(valueConversionRepository.save(existingValueConversion)).thenReturn(savedValueConversion)
         whenever(actorDisplayResolver.resolve(anyOrNull())).thenReturn(null)
         whenever(valueConversionMapper.toResponse(any(), any(), anyOrNull(), anyOrNull())).thenReturn(expectedResponse)
 
-        val result = service.update(valueConversionId, request)
+        val result = service.update(1L, request, ACCESS_TO_2)
 
-        verify(valueConversionRepository).findById(valueConversionId)
         verify(valueConversionMapper).updateEntity(existingValueConversion, request)
         verify(valueConversionRepository).save(existingValueConversion)
-        verify(valueConversionMapper).toResponse(any(), eq(true), anyOrNull(), anyOrNull())
         assertEquals(expectedResponse, result)
     }
 
     @Test
-    fun `updating non existing value conversion should throw not found`() {
-        val valueConversionId = 1L
-        val request = mock<ValueConversionRequest>()
-        whenever(valueConversionRepository.findById(valueConversionId)).thenReturn(Optional.empty())
+    fun `updating a non existing or inaccessible value conversion should throw not found and change nothing`() {
+        whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(null)
+        whenever(valueConversionRepository.findForUpdateById(2L)).thenReturn(stored(id = 2L))
+        whenever(valueConversionRepository.findForUpdateById(3L)).thenReturn(stored(id = 3L, fromApplicationId = null))
+        // Also without access to the requested source application: not found comes first.
+        val request = request(fromApplicationId = 3L)
 
-        assertThrows<ValueConversionNotFoundException> {
-            service.update(valueConversionId, request)
-        }
+        assertThrows<ValueConversionNotFoundException> { service.update(1L, request, ACCESS_TO_2) }
+        assertThrows<ValueConversionNotFoundException> { service.update(2L, request) { false } }
+        assertThrows<ValueConversionNotFoundException> { service.update(3L, request) { true } }
 
-        verify(valueConversionRepository).findById(valueConversionId)
         verify(valueConversionMapper, never()).updateEntity(any(), any())
         verify(valueConversionRepository, never()).save(any<ValueConversion>())
     }
 
     @Test
-    fun `deleting existing value conversion should delete entity`() {
-        val valueConversionId = 1L
-        val valueConversion =
-            ValueConversion(
-                id = valueConversionId,
-                displayName = "displayName",
-                fromApplicationId = 2L,
-                fromTypeId = "fromTypeId",
-                toApplicationId = "toApplicationId",
-                toTypeId = "toTypeId",
-                convertingMap = hashMapOf("A" to "B"),
-            )
-        whenever(valueConversionRepository.findById(valueConversionId)).thenReturn(Optional.of(valueConversion))
+    fun `updating to a source application without access should throw forbidden and change nothing`() {
+        whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(stored())
 
-        service.delete(valueConversionId)
+        assertThrows<SourceApplicationForbiddenException> {
+            service.update(1L, request(fromApplicationId = 3L), ACCESS_TO_2)
+        }
 
-        verify(valueConversionRepository).findById(valueConversionId)
+        verify(valueConversionMapper, never()).updateEntity(any(), any())
+        verify(valueConversionRepository, never()).save(any<ValueConversion>())
+    }
+
+    @Test
+    fun `deleting existing value conversion should delete the locked row`() {
+        val valueConversion = stored()
+        whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(valueConversion)
+
+        service.delete(1L, ACCESS_TO_2)
+
         verify(valueConversionRepository).delete(valueConversion)
     }
 
     @Test
-    fun `deleting non existing value conversion should throw not found`() {
-        val valueConversionId = 1L
-        whenever(valueConversionRepository.findById(valueConversionId)).thenReturn(Optional.empty())
+    fun `deleting a non existing or inaccessible value conversion should throw not found and delete nothing`() {
+        whenever(valueConversionRepository.findForUpdateById(1L)).thenReturn(null)
+        whenever(valueConversionRepository.findForUpdateById(2L)).thenReturn(stored(id = 2L))
 
-        assertThrows<ValueConversionNotFoundException> {
-            service.delete(valueConversionId)
-        }
+        assertThrows<ValueConversionNotFoundException> { service.delete(1L, ACCESS_TO_2) }
+        assertThrows<ValueConversionNotFoundException> { service.delete(2L) { false } }
 
-        verify(valueConversionRepository).findById(valueConversionId)
         verify(valueConversionRepository, never()).delete(any<ValueConversion>())
+    }
+
+    private fun stored(
+        id: Long = 1L,
+        fromApplicationId: Long? = 2L,
+    ) = ValueConversion(
+        id = id,
+        displayName = "displayName",
+        fromApplicationId = fromApplicationId,
+        fromTypeId = "fromTypeId",
+        toApplicationId = "toApplicationId",
+        toTypeId = "toTypeId",
+        convertingMap = hashMapOf("A" to "B"),
+    )
+
+    private fun request(fromApplicationId: Long) =
+        ValueConversionRequest(
+            displayName = "displayName",
+            fromApplicationId = fromApplicationId,
+            fromTypeId = "fromTypeId",
+            toApplicationId = "toApplicationId",
+            toTypeId = "toTypeId",
+            convertingMap = mapOf("A" to "B"),
+        )
+
+    private companion object {
+        val ACCESS_TO_2: (Long) -> Boolean = { it == 2L }
     }
 }

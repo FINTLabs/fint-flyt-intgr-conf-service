@@ -9,6 +9,7 @@ import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -189,6 +190,7 @@ class IntegrationMetadataControllerTest {
                 instanceMetadata = instanceMetadataContentDto,
             )
         whenever(integrationMetadataService.getById(1L)).thenReturn(integrationMetadataDto)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
 
         val response = controller.getInstanceElementMetadataForIntegrationMetadataWithId(1L)
 
@@ -206,14 +208,9 @@ class IntegrationMetadataControllerTest {
     }
 
     @Test
-    fun `throws forbidden when user lacks access to instance metadata content`() {
+    fun `throws the same not found when user lacks access to instance metadata content`() {
         val metadataId = 1L
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=1",
-            ),
-        ).whenever(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 1L }
         whenever(
             integrationMetadataService.getById(metadataId),
         ).thenReturn(validIntegrationMetadataDto(sourceApplicationId = 1L))
@@ -223,11 +220,8 @@ class IntegrationMetadataControllerTest {
                 controller.getInstanceElementMetadataForIntegrationMetadataWithId(metadataId)
             }
 
-        assertEquals(HttpStatus.FORBIDDEN, exception.statusCode)
-        assertEquals(
-            "You do not have permission to access or modify data that is related to source application with id=1",
-            exception.reason,
-        )
+        assertEquals(HttpStatus.NOT_FOUND, exception.statusCode)
+        assertNull(exception.reason)
     }
 
     @Test

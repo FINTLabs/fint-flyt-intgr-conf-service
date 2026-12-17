@@ -1,8 +1,8 @@
 {
-  "id": "configuration/post/unprocessable-integration-not-found",
+  "id": "configuration/post/forbidden-unknown-integration",
   "domain": "configuration",
   "surface": "POST /api/intern/konfigurasjoner",
-  "description": "Valideringen slår opp integrasjonen over Kafka. Finnes den ikke, kastes CouldNotFindIntegrationException, som mappes til 422 av en egen handler - ikke til 404, slik et manglende oppslag ellers ville tilsi.",
+  "description": "En ukjent integrasjon gir det samme 403 som en integrasjon brukeren ikke har tilgang til, før validering, og ingenting lagres.",
   "request": {
     "method": "POST",
     "path": "/api/intern/konfigurasjoner",
@@ -10,6 +10,7 @@
       "integrationId": 999,
       "integrationMetadataId": 100,
       "completed": false,
+      "comment": "Kommentar",
       "mapping": {
         "valueMappingPerKey": {
           "tittel": {
@@ -24,13 +25,15 @@
     }
   },
   "expectedResponse": {
-    "status": 422,
+    "status": 403,
     "contentType": "application/json",
-    "ignoredPaths": ["$.timestamp"],
+    "ignoredPaths": [
+      "$.timestamp"
+    ],
     "body": {
-      "status": 422,
-      "error": "Unprocessable Content",
-      "message": "Could not find integration with id=999",
+      "status": 403,
+      "error": "Forbidden",
+      "message": "You do not have access to integration with id=999",
       "path": "/api/intern/konfigurasjoner",
       "timestamp": "2026-01-15T09:00:00Z"
     }

@@ -2,7 +2,7 @@
   "id": "configuration/list/forbidden-integration",
   "domain": "configuration",
   "surface": "GET /api/intern/konfigurasjoner",
-  "description": "integrasjonId for en integrasjon i en kildeapplikasjon brukeren ikke har tilgang til gir 403, ikke en tom side (FFS-2431).",
+  "description": "integrasjonId for en integrasjon i en kildeapplikasjon brukeren ikke har tilgang til gir 403, ikke en tom side. En ukjent integrasjon gir det samme svaret, se list/forbidden-unknown-integration.",
   "request": {
     "method": "GET",
     "path": "/api/intern/konfigurasjoner",
@@ -33,7 +33,7 @@
     "body": {
       "status": 403,
       "error": "Forbidden",
-      "message": "You do not have permission to access or modify data that is related to source application with id=2",
+      "message": "You do not have access to integration with id=20",
       "path": "/api/intern/konfigurasjoner",
       "timestamp": "2026-01-15T09:00:00Z"
     }

@@ -35,8 +35,14 @@ class ConfigurationValidatorFactory(
             integrationService.findById(integrationId)
                 ?: throw CouldNotFindIntegrationException(integrationId)
 
+        // Metadata of another integration counts as unknown, so the answer does not show that it exists.
         val metadata =
-            integrationMetadataService.getById(metadataId)
+            integrationMetadataService
+                .getById(metadataId)
+                ?.takeIf {
+                    it.sourceApplicationId == integration.sourceApplicationId &&
+                        it.sourceApplicationIntegrationId == integration.sourceApplicationIntegrationId
+                }
                 ?: throw CouldNotFindMetadataException(metadataId)
 
         val instanceMetadata =

@@ -15,8 +15,8 @@ import no.novari.flyt.catalog.integration.application.IntegrationService
 import no.novari.flyt.catalog.integration.application.IntegrationService.Companion.INTEGRATION_SORT_FIELDS
 import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidationService
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
-import no.novari.flyt.catalog.integration.web.ConflictException
 import no.novari.flyt.catalog.integration.web.ForbiddenWithoutBodyException
+import no.novari.flyt.catalog.integration.web.IntegrationAlreadyExistsException
 import no.novari.flyt.catalog.integration.web.NotFoundException
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.security.UrlPaths.INTERNAL_API
@@ -115,22 +115,13 @@ class IntegrationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Integration found"),
-            ApiResponse(responseCode = "403", description = "Source application access denied"),
-            ApiResponse(responseCode = "404", description = "Integration not found"),
+            ApiResponse(responseCode = "404", description = "Integration not found or no access to it"),
         ],
     )
     fun getIntegrationById(
         @Parameter(description = "Integration identifier")
         @PathVariable integrationId: Long,
-    ): IntegrationDto {
-        val integration =
-            integrationService.findById(integrationId)
-                ?: throw NotFoundException()
-
-        authorizationService.checkIfUserHasAccessToSourceApplication(integration.sourceApplicationId)
-
-        return integration
-    }
+    ): IntegrationDto = findAccessibleIntegration(integrationId)
 
     @PostMapping
     @Operation(summary = "Create an integration")
@@ -145,11 +136,12 @@ class IntegrationController(
     fun createIntegration(
         @Valid @RequestBody integrationPostDto: IntegrationPostDto,
     ): IntegrationDto {
-        ensureIntegrationDoesNotAlreadyExist(integrationPostDto)
-
+        // Access first, so a 409 cannot tell a user without access that the integration exists.
         authorizationService.checkIfUserHasAccessToSourceApplication(
             requireNotNull(integrationPostDto.sourceApplicationId),
         )
+
+        ensureIntegrationDoesNotAlreadyExist(integrationPostDto)
 
         return integrationService.save(integrationPostDto)
     }
@@ -159,8 +151,7 @@ class IntegrationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Integration updated"),
-            ApiResponse(responseCode = "403", description = "Source application access denied"),
-            ApiResponse(responseCode = "404", description = "Integration not found"),
+            ApiResponse(responseCode = "404", description = "Integration not found or no access to it"),
             ApiResponse(responseCode = "422", description = "Invalid integration"),
         ],
     )
@@ -169,11 +160,7 @@ class IntegrationController(
         @PathVariable integrationId: Long,
         @RequestBody integrationPatchDto: IntegrationPatchDto,
     ): IntegrationDto {
-        val existingIntegration =
-            integrationService.findById(integrationId)
-                ?: throw NotFoundException()
-
-        authorizationService.checkIfUserHasAccessToSourceApplication(existingIntegration.sourceApplicationId)
+        val existingIntegration = findAccessibleIntegration(integrationId)
 
         val updatedIntegration =
             existingIntegration.copy(
@@ -187,6 +174,11 @@ class IntegrationController(
 
         return integrationService.updateById(integrationId, integrationPatchDto)
     }
+
+    // The same 404 with and without access, so the status does not tell a user without access that the id exists.
+    private fun findAccessibleIntegration(integrationId: Long): IntegrationDto =
+        integrationService.findById(integrationId, authorizationService.sourceApplicationAccess())
+            ?: throw NotFoundException()
 
     private fun resolveAuthorizedSourceApplicationIds(requestedIds: Set<Long>): Set<Long> {
         val candidateSourceApplicationIds =
@@ -208,7 +200,7 @@ class IntegrationController(
                 requireNotNull(integrationPostDto.sourceApplicationIntegrationId),
             )
         ) {
-            throw ConflictException()
+            throw IntegrationAlreadyExistsException()
         }
     }
 }

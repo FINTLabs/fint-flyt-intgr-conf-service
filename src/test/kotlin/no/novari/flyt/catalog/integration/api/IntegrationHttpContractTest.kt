@@ -26,12 +26,14 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.kotlin.any
 import org.mockito.kotlin.anyOrNull
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
@@ -71,6 +73,7 @@ class IntegrationHttpContractTest {
         integrationValidatorFactory = mock()
         authorizationService = mock()
         authentication = mock()
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
 
         val updateValidationService =
             IntegrationUpdateValidationService(
@@ -171,6 +174,23 @@ class IntegrationHttpContractTest {
         verifyDeserializedRequestFor(fixture)
     }
 
+    @ParameterizedTest(name = "integrasjonen finnes: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `POST without access gives the same 403 whether or not the integration exists`(exists: Boolean) {
+        stubIntegrationExists(exists)
+        denyAccessToSourceApplication(1L)
+
+        HttpContractFixtureRunner(
+            mockMvc = mockMvc,
+            objectMapper = OBJECT_MAPPER,
+            customizeRequest = { it.principal(authentication) },
+        ).verify(CatalogContractFixtures.http("integration").single { it.id == "integration/post/forbidden" })
+
+        verify(integrationService, never())
+            .existsIntegrationBySourceApplicationIdAndSourceApplicationIntegrationId(any(), any())
+        verify(integrationService, never()).save(any())
+    }
+
     /**
      * Responsen kommer fra stubben, ikke fra det som ble lest inn, så den dekker ikke
      * request-kontrakten: et felt som forsvinner fra DTO-en ville blitt stille ignorert av Jackson.
@@ -188,6 +208,11 @@ class IntegrationHttpContractTest {
                         destination = "arkiv",
                     ),
                 )
+            }
+
+            "integration/patch/not-found-without-access" -> {
+                verify(integrationService, never()).updateById(any(), any())
+                verify(integrationValidatorFactory, never()).getPatchValidator(any(), anyOrNull())
             }
 
             "integration/patch/ok-activate" -> {
@@ -221,17 +246,19 @@ class IntegrationHttpContractTest {
             }
 
             "integration/get-by-id/ok" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration())
+                stubFindById(1L, integration())
             }
 
             "integration/get-by-id/not-found",
             "integration/patch/not-found",
             -> {
-                whenever(integrationService.findById(123L)).thenReturn(null)
+                stubFindById(123L, null)
             }
 
-            "integration/get-by-id/forbidden" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration())
+            "integration/get-by-id/not-found-without-access",
+            "integration/patch/not-found-without-access",
+            -> {
+                stubFindById(1L, integration())
                 denyAccessToSourceApplication(1L)
             }
 
@@ -255,35 +282,38 @@ class IntegrationHttpContractTest {
                 ).thenReturn(true)
             }
 
+            "integration/post/forbidden" -> {
+                stubIntegrationExists(true)
+                denyAccessToSourceApplication(1L)
+            }
+
             "integration/post/unprocessable-missing-fields" -> {
                 requestIsRejectedBeforeServiceLayer()
             }
 
             "integration/patch/ok-activate" -> {
-                whenever(integrationService.findById(1L))
-                    .thenReturn(integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
+                stubFindById(1L, integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
                 stubValidatorWith(completeConfigurationForIntegration())
                 whenever(integrationService.updateById(eq(1L), any())).thenReturn(integration())
             }
 
             "integration/patch/unprocessable-active-without-configuration" -> {
-                whenever(integrationService.findById(1L))
-                    .thenReturn(integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
+                stubFindById(1L, integration(state = Integration.State.DEACTIVATED, activeConfigurationId = null))
                 stubValidatorWith(configuration = null)
             }
 
             "integration/patch/unprocessable-configuration-not-found" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration(activeConfigurationId = null))
+                stubFindById(1L, integration(activeConfigurationId = null))
                 stubValidatorWith(configuration = null)
             }
 
             "integration/patch/unprocessable-configuration-not-for-integration" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration(activeConfigurationId = null))
+                stubFindById(1L, integration(activeConfigurationId = null))
                 stubValidatorWith(completeConfigurationForIntegration(integrationId = 999L))
             }
 
             "integration/patch/unprocessable-configuration-not-complete" -> {
-                whenever(integrationService.findById(1L)).thenReturn(integration(activeConfigurationId = null))
+                stubFindById(1L, integration(activeConfigurationId = null))
                 stubValidatorWith(completeConfigurationForIntegration(completed = false))
             }
 
@@ -308,7 +338,14 @@ class IntegrationHttpContractTest {
             .thenReturn(setOf(1L))
     }
 
+    private fun stubIntegrationExists(exists: Boolean) {
+        whenever(
+            integrationService.existsIntegrationBySourceApplicationIdAndSourceApplicationIntegrationId(any(), any()),
+        ).thenReturn(exists)
+    }
+
     private fun denyAccessToSourceApplication(sourceApplicationId: Long) {
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != sourceApplicationId }
         doThrow(
             ResponseStatusException(
                 HttpStatus.FORBIDDEN,
@@ -365,6 +402,16 @@ class IntegrationHttpContractTest {
         lastModifiedBy = SECOND_ACTOR_OID.toString(),
         lastModifiedByActor = Actor.User(SECOND_ACTOR_OID),
     )
+
+    // Applies the access predicate the controller passes, as IntegrationService does before mapping.
+    private fun stubFindById(
+        integrationId: Long,
+        integration: IntegrationDto?,
+    ) {
+        whenever(integrationService.findById(eq(integrationId), any())).thenAnswer { call ->
+            integration?.takeIf { call.getArgument<(Long) -> Boolean>(1)(it.sourceApplicationId) }
+        }
+    }
 
     companion object {
         private val OBJECT_MAPPER = FixtureObjectMapper.springBoot()
