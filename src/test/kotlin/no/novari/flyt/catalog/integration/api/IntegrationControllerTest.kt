@@ -6,8 +6,8 @@ import no.novari.flyt.catalog.integration.api.dto.IntegrationPostDto
 import no.novari.flyt.catalog.integration.application.IntegrationService
 import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidationService
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
-import no.novari.flyt.catalog.integration.web.ConflictException
 import no.novari.flyt.catalog.integration.web.ForbiddenWithoutBodyException
+import no.novari.flyt.catalog.integration.web.IntegrationAlreadyExistsException
 import no.novari.flyt.catalog.integration.web.NotFoundException
 import no.novari.flyt.catalog.security.AuthorizationService
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,6 +19,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -26,7 +27,9 @@ import org.mockito.kotlin.whenever
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
+import org.springframework.http.HttpStatus
 import org.springframework.security.core.Authentication
+import org.springframework.web.server.ResponseStatusException
 
 @ExtendWith(MockitoExtension::class)
 class IntegrationControllerTest {
@@ -111,7 +114,7 @@ class IntegrationControllerTest {
         whenever(
             authorizationService.getUserAuthorizedSourceApplicationIds(candidateSourceApplicationIds),
         ).thenReturn(authorizedSourceApplicationIds)
-        whenever(integrationService.findAllBySourceApplicationIds(eq(authorizedSourceApplicationIds), any()))
+        whenever(integrationService.findAllBySourceApplicationIds(eq(authorizedSourceApplicationIds), any(), eq(null)))
             .thenReturn(page)
 
         val response =
@@ -139,24 +142,45 @@ class IntegrationControllerTest {
                 state = Integration.State.ACTIVE,
             )
 
-        whenever(integrationService.findById(1L)).thenReturn(integration)
+        stubFindById(1L, integration)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
 
         val response = controller.getIntegrationById(1L)
 
         assertEquals(integration, response)
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
+    }
+
+    @Test
+    fun `throws not found when the user has no access to the integration`() {
+        stubFindById(
+            1L,
+            IntegrationDto(
+                id = 1L,
+                sourceApplicationId = 1L,
+                sourceApplicationIntegrationId = "integration-1",
+                destination = "destination",
+                state = Integration.State.ACTIVE,
+            ),
+        )
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it != 1L }
+
+        assertThrows<NotFoundException> { controller.getIntegrationById(1L) }
+        assertThrows<NotFoundException> { controller.updateIntegration(1L, IntegrationPatchDto(destination = "x")) }
+
+        verify(integrationService, never()).updateById(any(), any())
     }
 
     @Test
     fun `throws not found when integration is missing`() {
-        whenever(integrationService.findById(1L)).thenReturn(null)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { true }
+        stubFindById(1L, null)
 
         val exception =
             assertThrows<NotFoundException> {
                 controller.getIntegrationById(1L)
             }
 
-        assertTrue(exception.message?.contains("404") == true)
+        assertTrue(exception.message.contains("404"))
     }
 
     @Test
@@ -207,11 +231,27 @@ class IntegrationControllerTest {
         ).thenReturn(true)
 
         val exception =
-            assertThrows<ConflictException> {
+            assertThrows<IntegrationAlreadyExistsException> {
                 controller.createIntegration(postDto)
             }
 
-        assertTrue(exception.message?.contains("409") == true)
+        assertTrue(exception.message.contains("409"))
+        assertEquals("Integration already exists", exception.reason)
+    }
+
+    @Test
+    fun `checks access before checking for a duplicate integration`() {
+        val postDto = IntegrationPostDto(1L, "integration-1", "destination")
+        doThrow(ResponseStatusException(HttpStatus.FORBIDDEN))
+            .whenever(authorizationService)
+            .checkIfUserHasAccessToSourceApplication(1L)
+
+        assertThrows<ResponseStatusException> {
+            controller.createIntegration(postDto)
+        }
+
+        verify(integrationService, never())
+            .existsIntegrationBySourceApplicationIdAndSourceApplicationIntegrationId(any(), any())
     }
 
     @Test
@@ -237,12 +277,23 @@ class IntegrationControllerTest {
                 activeConfigurationId = 42L,
             )
 
-        whenever(integrationService.findById(1L)).thenReturn(existingIntegration)
+        stubFindById(1L, existingIntegration)
+        whenever(authorizationService.sourceApplicationAccess()).thenReturn { it == 1L }
         whenever(integrationService.updateById(1L, patchDto)).thenReturn(updatedIntegration)
 
         val response = controller.updateIntegration(1L, patchDto)
 
         assertEquals(updatedIntegration, response)
         verify(integrationUpdateValidationService).validate(1L, updatedIntegration)
+    }
+
+    // Applies the access predicate the controller passes, as IntegrationService does before mapping.
+    private fun stubFindById(
+        integrationId: Long,
+        integration: IntegrationDto?,
+    ) {
+        whenever(integrationService.findById(eq(integrationId), any())).thenAnswer { call ->
+            integration?.takeIf { call.getArgument<(Long) -> Boolean>(1)(it.sourceApplicationId) }
+        }
     }
 }

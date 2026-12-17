@@ -1,0 +1,29 @@
+{
+  "id": "value-converting/put/not-found-forbidden-requested-source-application",
+  "domain": "value-converting",
+  "surface": "PUT /api/intern/value-convertings/{id}",
+  "description": "Ukjent id, og brukeren har ikke tilgang til kildeapplikasjonen i forespørselen (2). Ukjent id gir 404 før forespørselen sjekkes.",
+  "request": {
+    "method": "PUT",
+    "path": "/api/intern/value-convertings/123",
+    "body": {
+      "displayName": "Display name",
+      "fromApplicationId": 2,
+      "fromTypeId": "fromType",
+      "toApplicationId": "toAppId",
+      "toTypeId": "toType",
+      "convertingMap": {
+        "A": "B"
+      }
+    }
+  },
+  "expectedResponse": {
+    "status": 404,
+    "contentType": "application/problem+json",
+    "body": {
+      "title": "Not Found",
+      "status": 404,
+      "detail": "Value conversion with id=123 was not found"
+    }
+  }
+}

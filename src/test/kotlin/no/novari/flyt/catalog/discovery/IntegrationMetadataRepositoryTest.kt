@@ -1,8 +1,14 @@
 package no.novari.flyt.catalog.discovery
 
+import jakarta.persistence.EntityManagerFactory
 import no.novari.flyt.audit.actor.Actor
 import no.novari.flyt.catalog.CatalogIntegrationTest
+import no.novari.flyt.catalog.discovery.model.entities.InstanceMetadataCategory
+import no.novari.flyt.catalog.discovery.model.entities.InstanceMetadataContent
+import no.novari.flyt.catalog.discovery.model.entities.InstanceObjectCollectionMetadata
+import no.novari.flyt.catalog.discovery.model.entities.InstanceValueMetadata
 import no.novari.flyt.catalog.discovery.model.entities.IntegrationMetadata
+import org.hibernate.SessionFactory
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -23,6 +29,13 @@ import javax.sql.DataSource
 class IntegrationMetadataRepositoryTest : CatalogIntegrationTest() {
     @Autowired
     private lateinit var integrationMetadataRepository: IntegrationMetadataRepository
+
+    @Autowired
+    private lateinit var integrationMetadataService: IntegrationMetadataService
+
+    @Autowired
+    @Qualifier("discoveryEntityManagerFactory")
+    private lateinit var discoveryEntityManagerFactory: EntityManagerFactory
 
     @Autowired
     @Qualifier("discoveryDataSource")
@@ -96,6 +109,76 @@ class IntegrationMetadataRepositoryTest : CatalogIntegrationTest() {
         assertEquals("TEST-1", resultList[2].sourceApplicationIntegrationId)
         assertEquals(3L, resultList[2].version)
     }
+
+    @Test
+    fun `loads latest metadata and its nested content in batches`() {
+        val sourceApplicationIds = listOf(2L, 3L, 4L, 5L, 6L, 10L)
+        integrationMetadataRepository.saveAll(
+            sourceApplicationIds.flatMap { sourceApplicationId ->
+                (1..4).flatMap { integration ->
+                    val id = "TEST-$integration"
+                    listOf(
+                        createIntegrationMetadata(sourceApplicationId, id, 1L),
+                        createIntegrationMetadata(sourceApplicationId, id, 2L).apply {
+                            instanceMetadata = instanceMetadataTree()
+                        },
+                    )
+                }
+            },
+        )
+
+        val statistics = discoveryEntityManagerFactory.unwrap(SessionFactory::class.java).statistics
+        val statisticsWereEnabled = statistics.isStatisticsEnabled
+        statistics.isStatisticsEnabled = true
+        try {
+            val statementsBefore = statistics.prepareStatementCount
+            val result =
+                integrationMetadataService.getIntegrationMetadataForSourceApplications(sourceApplicationIds, true)
+            val statements = statistics.prepareStatementCount - statementsBefore
+
+            assertEquals(sourceApplicationIds.toSet(), result.keys)
+            result.values.forEach { metadata ->
+                assertEquals(4, metadata.size)
+                metadata.forEach {
+                    assertEquals(2L, it.version)
+                    val content = requireNotNull(it.instanceMetadata)
+                    assertEquals("root", content.instanceValueMetadata.single().key)
+                    val categoryContent = content.categories.single().content
+                    assertEquals("category", categoryContent?.instanceValueMetadata?.single()?.key)
+                    val collectionContent = content.instanceObjectCollectionMetadata.single().objectMetadata
+                    assertEquals("collection", collectionContent?.instanceValueMetadata?.single()?.key)
+                }
+            }
+            assertTrue(statements <= 20, "Loading 24 definitions with nested metadata used $statements SQL statements")
+        } finally {
+            statistics.isStatisticsEnabled = statisticsWereEnabled
+        }
+    }
+
+    private fun instanceMetadataTree(): InstanceMetadataContent =
+        InstanceMetadataContent(
+            instanceValueMetadata = mutableListOf(valueMetadata("root")),
+            categories =
+                mutableListOf(
+                    InstanceMetadataCategory(
+                        displayName = "Category",
+                        content =
+                            InstanceMetadataContent(instanceValueMetadata = mutableListOf(valueMetadata("category"))),
+                    ),
+                ),
+            instanceObjectCollectionMetadata =
+                mutableListOf(
+                    InstanceObjectCollectionMetadata(
+                        displayName = "Collection",
+                        key = "collection",
+                        objectMetadata =
+                            InstanceMetadataContent(instanceValueMetadata = mutableListOf(valueMetadata("collection"))),
+                    ),
+                ),
+        )
+
+    private fun valueMetadata(key: String): InstanceValueMetadata =
+        InstanceValueMetadata(displayName = key, key = key, type = InstanceValueMetadata.Type.STRING)
 
     @Test
     fun `populates createdAt and createdBy on save`() {

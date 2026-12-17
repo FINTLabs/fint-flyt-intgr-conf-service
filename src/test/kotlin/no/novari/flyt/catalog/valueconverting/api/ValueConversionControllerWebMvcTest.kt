@@ -1,8 +1,10 @@
 package no.novari.flyt.catalog.valueconverting.api
 
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.template.TestTemplateServices
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
+import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionValidationException
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionFilter
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionService
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
+import org.mockito.Mockito
 import org.mockito.junit.jupiter.MockitoExtension
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doThrow
@@ -57,6 +60,7 @@ class ValueConversionControllerWebMvcTest {
     @BeforeEach
     fun setUp() {
         val controller = ValueConversionController(valueConversionService, authorizationService)
+        Mockito.lenient().`when`(authorizationService.sourceApplicationAccess()).thenReturn(ACCESS)
         val validator =
             LocalValidatorFactoryBean().apply {
                 afterPropertiesSet()
@@ -64,11 +68,50 @@ class ValueConversionControllerWebMvcTest {
 
         mockMvc =
             MockMvcBuilders
-                .standaloneSetup(controller)
-                .setControllerAdvice(ValueConversionExceptionHandler())
+                .standaloneSetup(
+                    controller,
+                    ValueConversionTemplateController(TestTemplateServices.archiveTemplateService()),
+                ).setControllerAdvice(ValueConversionExceptionHandler())
                 .setMessageConverters(JacksonJsonHttpMessageConverter(objectMapper.rebuild()))
                 .setValidator(validator)
                 .build()
+    }
+
+    @Test
+    fun `getting value conversion template should return the current form contract`() {
+        mockMvc
+            .perform(get("/api/intern/value-convertings/template"))
+            .andExpect(status().isOk)
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.name.key").value("displayName"))
+            .andExpect(jsonPath("$.name.required").value(true))
+            .andExpect(jsonPath("$.name.unique").value(true))
+            .andExpect(jsonPath("$.name.allowUnchangedOnEdit").value(true))
+            .andExpect(jsonPath("$.from.application.optionSource.type").value("AUTHORIZED_SOURCE_APPLICATIONS"))
+            .andExpect(jsonPath("$.from.application.optionSource.availableOnly").value(true))
+            .andExpect(jsonPath("$.from.application.optionSource.retainCurrentOnEdit").value(true))
+            .andExpect(jsonPath("$.from.application.optionSource.useIdWhenCurrentNotFound").value(true))
+            .andExpect(jsonPath("$.from.type.selectables[0].value").value("mediatype"))
+            .andExpect(jsonPath("$.from.type.selectables[1].value").value("text"))
+            .andExpect(jsonPath("$.to.application.selectables[0].value").value("fylkesrad"))
+            .andExpect(jsonPath("$.to.type.selectables[0].value").value("filformat"))
+            .andExpect(jsonPath("$.to.type.selectables[1].value").value("text"))
+            .andExpect(jsonPath("$.targetTypes").isArray)
+            .andExpect(jsonPath("$.conversions.key").value("convertingArray"))
+            .andExpect(jsonPath("$.conversions.payloadKey").value("convertingMap"))
+            .andExpect(jsonPath("$.conversions.enableRowChangesWhenAllSet[0]").value("fromApplicationId"))
+            .andExpect(jsonPath("$.conversions.enableRowChangesWhenAllSet[1]").value("fromTypeId"))
+            .andExpect(jsonPath("$.conversions.enableRowChangesWhenAllSet[2]").value("toApplicationId"))
+            .andExpect(jsonPath("$.conversions.enableRowChangesWhenAllSet[3]").value("toTypeId"))
+            .andExpect(jsonPath("$.conversions.minItems").value(1))
+            .andExpect(jsonPath("$.conversions.from.required").value(true))
+            .andExpect(jsonPath("$.conversions.from.input.type").value("TEXTAREA"))
+            .andExpect(jsonPath("$.conversions.to.required").value(true))
+            .andExpect(jsonPath("$.conversions.to.input.type").value("SEARCH_SELECT"))
+            .andExpect(jsonPath("$.conversions.to.input.optionsUrl").value("/api/intern/arkiv/kodeverk/format"))
+            .andExpect(jsonPath("$.conversions.to.inputOverride.field").value("toTypeId"))
+            .andExpect(jsonPath("$.conversions.to.inputOverride.value").value("text"))
+            .andExpect(jsonPath("$.conversions.to.inputOverride.input.type").value("TEXTAREA"))
     }
 
     @Test
@@ -113,7 +156,7 @@ class ValueConversionControllerWebMvcTest {
                     .principal(authentication)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(requestBody),
-            ).andExpect(status().isUnprocessableEntity)
+            ).andExpect(status().isUnprocessableContent)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Unprocessable Content"))
             .andExpect(jsonPath("$.status").value(422))
@@ -169,7 +212,7 @@ class ValueConversionControllerWebMvcTest {
                     .principal(authentication)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(request)),
-            ).andExpect(status().isUnprocessableEntity)
+            ).andExpect(status().isUnprocessableContent)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Unprocessable Content"))
             .andExpect(jsonPath("$.status").value(422))
@@ -202,8 +245,7 @@ class ValueConversionControllerWebMvcTest {
                 toTypeId = "updatedToType",
                 convertingMap = mapOf("C" to "D"),
             )
-        whenever(valueConversionService.findById(1L)).thenReturn(existingResponse)
-        whenever(valueConversionService.update(1L, request)).thenReturn(updatedResponse)
+        whenever(valueConversionService.update(1L, request, ACCESS)).thenReturn(updatedResponse)
 
         mockMvc
             .perform(
@@ -217,15 +259,12 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.displayName").value("Updated display name"))
             .andExpect(jsonPath("$.fromApplicationId").value(2))
             .andExpect(jsonPath("$.convertingMap.C").value("D"))
-
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
-        verify(valueConversionService).update(1L, request)
     }
 
     @Test
     fun `putting value conversion with unknown id should return not found problem detail`() {
         val request = validRequest()
-        whenever(valueConversionService.findById(123L)).thenReturn(null)
+        whenever(valueConversionService.update(123L, request, ACCESS)).thenThrow(ValueConversionNotFoundException(123L))
 
         mockMvc
             .perform(
@@ -238,41 +277,6 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.title").value("Not Found"))
             .andExpect(jsonPath("$.status").value(404))
             .andExpect(jsonPath("$.detail").value("Value conversion with id=123 was not found"))
-
-        verify(valueConversionService, never()).update(any(), any())
-    }
-
-    @Test
-    fun `putting value conversion without source application access should return forbidden problem detail`() {
-        val request = validRequest()
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=1",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
-
-        mockMvc
-            .perform(
-                put("/api/intern/value-convertings/1")
-                    .principal(authentication)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(request)),
-            ).andExpect(status().isForbidden)
-            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Forbidden"))
-            .andExpect(jsonPath("$.status").value(403))
-            .andExpect(
-                jsonPath("$.detail")
-                    .value(
-                        "You do not have permission to access or modify data that is related to source application " +
-                            "with id=1",
-                    ),
-            )
-
-        verify(valueConversionService, never()).update(any(), any())
     }
 
     @Test
@@ -286,8 +290,7 @@ class ValueConversionControllerWebMvcTest {
                 toTypeId = "toType",
                 convertingMap = mapOf("A " to "B", " A" to "C"),
             )
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        whenever(valueConversionService.update(1L, request))
+        whenever(valueConversionService.update(1L, request, ACCESS))
             .thenThrow(
                 ValueConversionValidationException(
                     "Validation error: convertingMap contains duplicate keys after trimming",
@@ -300,7 +303,7 @@ class ValueConversionControllerWebMvcTest {
                     .principal(authentication)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsString(request)),
-            ).andExpect(status().isUnprocessableEntity)
+            ).andExpect(status().isUnprocessableContent)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Unprocessable Content"))
             .andExpect(jsonPath("$.status").value(422))
@@ -313,7 +316,7 @@ class ValueConversionControllerWebMvcTest {
 
     @Test
     fun `getting value conversion with unknown id should return not found problem detail`() {
-        whenever(valueConversionService.findById(123L)).thenReturn(null)
+        whenever(valueConversionService.findById(123L, ACCESS)).thenReturn(null)
 
         mockMvc
             .perform(
@@ -328,8 +331,6 @@ class ValueConversionControllerWebMvcTest {
 
     @Test
     fun `deleting value conversion should return no content`() {
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-
         mockMvc
             .perform(
                 delete("/api/intern/value-convertings/1")
@@ -337,13 +338,12 @@ class ValueConversionControllerWebMvcTest {
             ).andExpect(status().isNoContent)
             .andExpect(content().string(""))
 
-        verify(authorizationService).checkIfUserHasAccessToSourceApplication(1L)
-        verify(valueConversionService).delete(1L)
+        verify(valueConversionService).delete(1L, ACCESS)
     }
 
     @Test
     fun `deleting value conversion with unknown id should return not found problem detail`() {
-        whenever(valueConversionService.findById(123L)).thenReturn(null)
+        doThrow(ValueConversionNotFoundException(123L)).whenever(valueConversionService).delete(123L, ACCESS)
 
         mockMvc
             .perform(
@@ -354,38 +354,6 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.title").value("Not Found"))
             .andExpect(jsonPath("$.status").value(404))
             .andExpect(jsonPath("$.detail").value("Value conversion with id=123 was not found"))
-
-        verify(valueConversionService, never()).delete(any())
-    }
-
-    @Test
-    fun `deleting value conversion without source application access should return forbidden problem detail`() {
-        whenever(valueConversionService.findById(1L)).thenReturn(validResponse())
-        doThrow(
-            ResponseStatusException(
-                HttpStatus.FORBIDDEN,
-                "You do not have permission to access or modify data that is related to source application with id=1",
-            ),
-        ).whenever(authorizationService)
-            .checkIfUserHasAccessToSourceApplication(1L)
-
-        mockMvc
-            .perform(
-                delete("/api/intern/value-convertings/1")
-                    .principal(authentication),
-            ).andExpect(status().isForbidden)
-            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Forbidden"))
-            .andExpect(jsonPath("$.status").value(403))
-            .andExpect(
-                jsonPath("$.detail")
-                    .value(
-                        "You do not have permission to access or modify data that is related to source application " +
-                            "with id=1",
-                    ),
-            )
-
-        verify(valueConversionService, never()).delete(any())
     }
 
     @Test
@@ -736,5 +704,9 @@ class ValueConversionControllerWebMvcTest {
             toTypeId = "toType",
             convertingMap = mapOf("A" to "B"),
         )
+    }
+
+    companion object {
+        private val ACCESS: (Long) -> Boolean = { true }
     }
 }

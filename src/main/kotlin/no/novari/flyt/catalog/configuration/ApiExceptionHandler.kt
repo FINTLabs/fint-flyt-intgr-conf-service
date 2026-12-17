@@ -32,7 +32,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<ApiErrorResponse> =
         errorResponse(
             exception.statusCode,
-            exception.reason ?: exception.message ?: "Request failed",
+            exception.reason ?: exception.message,
             request.requestURI,
         )
 

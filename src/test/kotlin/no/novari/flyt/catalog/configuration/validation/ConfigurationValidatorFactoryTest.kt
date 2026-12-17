@@ -78,6 +78,25 @@ class ConfigurationValidatorFactoryTest {
     }
 
     @Test
+    fun `getValidator treats metadata of another integration as not found`() {
+        whenever(integrationService.findById(any())).thenReturn(integrationDto())
+        whenever(integrationMetadataService.getById(1L))
+            .thenReturn(
+                integrationMetadataDto(sourceApplicationId = 2L, instanceMetadata = InstanceMetadataContentDto()),
+            )
+        whenever(integrationMetadataService.getById(2L))
+            .thenReturn(
+                integrationMetadataDto(
+                    sourceApplicationIntegrationId = "annen-integrasjon",
+                    instanceMetadata = InstanceMetadataContentDto(),
+                ),
+            )
+
+        assertThrows<CouldNotFindMetadataException> { configurationValidatorFactory.getValidator(1L, 1L) }
+        assertThrows<CouldNotFindMetadataException> { configurationValidatorFactory.getValidator(1L, 2L) }
+    }
+
+    @Test
     fun `getValidator throws when the instance metadata is not found`() {
         whenever(integrationService.findById(any())).thenReturn(integrationDto())
         whenever(integrationMetadataService.getById(any())).thenReturn(integrationMetadataDto(instanceMetadata = null))

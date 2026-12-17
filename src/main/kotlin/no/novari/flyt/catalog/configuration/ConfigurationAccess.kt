@@ -16,25 +16,33 @@ class ConfigurationAccess(
     private val integrationRepository: IntegrationRepository,
     private val authorizationService: AuthorizationService,
 ) {
-    /** For an existing configuration: 403 unless the integration exists and the user has its source application. */
+    /**
+     * The user's access to integrations, with the source application access fetched now (see
+     * [AuthorizationService.sourceApplicationAccess]). False when the integration or its source application is unknown,
+     * or the user lacks the source application.
+     */
+    fun integrationAccess(): (Long) -> Boolean {
+        val hasSourceApplication = authorizationService.sourceApplicationAccess()
+        return { integrationId ->
+            integrationRepository
+                .findByIdOrNull(integrationId)
+                ?.sourceApplicationId
+                ?.let(hasSourceApplication) == true
+        }
+    }
+
+    /**
+     * For an integration named in the request: the same 403 whether the integration is unknown or the user lacks
+     * access, so the answer does not show whether it exists.
+     */
     fun checkAccessToIntegration(integrationId: Long) {
-        val integration = integrationRepository.findByIdOrNull(integrationId) ?: throw unknownSourceApplication()
-        checkAccessToSourceApplication(integration.sourceApplicationId)
+        if (!integrationAccess()(integrationId)) {
+            throw ResponseStatusException(
+                HttpStatus.FORBIDDEN,
+                "You do not have access to integration with id=$integrationId",
+            )
+        }
     }
-
-    /** For a new configuration: an unknown integration is left to validation, which gives 422. */
-    fun checkAccessToNewConfiguration(integrationId: Long) {
-        val integration = integrationRepository.findByIdOrNull(integrationId) ?: return
-        checkAccessToSourceApplication(integration.sourceApplicationId)
-    }
-
-    private fun checkAccessToSourceApplication(sourceApplicationId: Long?) =
-        authorizationService.checkIfUserHasAccessToSourceApplication(
-            sourceApplicationId ?: throw unknownSourceApplication(),
-        )
-
-    private fun unknownSourceApplication() =
-        ResponseStatusException(HttpStatus.FORBIDDEN, "The configuration's source application cannot be determined")
 
     fun authorizedIntegrationIds(): Set<Long> {
         val sourceApplicationIds =

@@ -26,6 +26,17 @@ env_prefix() {
   esac
 }
 
+archive_fint_base_url() {
+  local namespace="$1"
+  local environment="$2"
+
+  case "$namespace/$environment" in
+    fintlabs-no/beta) printf 'http://fint-arkiv-adapter-simulator:9090' ;;
+    */beta) printf 'https://beta.felleskomponent.no' ;;
+    *) printf 'https://api.felleskomponent.no' ;;
+  esac
+}
+
 # De tre tidligere Viken-fylkene slipper også inn brukere fra den nedlagte fylkeskommunen og
 # frid-iks. Det følger ikke av namespacet, så det må stå her.
 additional_org_ids_patch() {
@@ -76,6 +87,7 @@ while IFS= read -r file; do
   export APP_INSTANCE="fint-flyt-intgr-conf-service_$(app_instance_suffix "$namespace")"
   export CONTEXT_PATH="$(env_prefix "$environment")/$namespace"
   export ADDITIONAL_ORG_IDS_PATCH="$(additional_org_ids_patch "$ORG_ID")"
+  export ARCHIVE_FINT_BASE_URL="$(archive_fint_base_url "$namespace" "$environment")"
   export AUTHORIZATION_SSO_PATCHES="$(authorization_sso_patches "$namespace")"
 
   tmp="$(mktemp)"

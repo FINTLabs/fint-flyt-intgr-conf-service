@@ -1,0 +1,19 @@
+{
+  "id": "value-converting/history-by-id/not-found-without-access",
+  "domain": "value-converting",
+  "surface": "GET /api/intern/value-convertings/{id}/history",
+  "description": "checkAccess kjøres før historikken hentes. Uten tilgang til kildeapplikasjonen er svaret det samme 404 som for en ukjent id.",
+  "request": {
+    "method": "GET",
+    "path": "/api/intern/value-convertings/5/history"
+  },
+  "expectedResponse": {
+    "status": 404,
+    "contentType": "application/problem+json",
+    "body": {
+      "title": "Not Found",
+      "status": 404,
+      "detail": "Value conversion with id=5 was not found"
+    }
+  }
+}

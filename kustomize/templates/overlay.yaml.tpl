@@ -33,6 +33,11 @@ patches:
       - op: add
         path: "/spec/env/-"
         value:
+          name: "novari.flyt.catalog.template.archive.fint-base-url"
+          value: "$ARCHIVE_FINT_BASE_URL"
+      - op: add
+        path: "/spec/env/-"
+        value:
          name: "novari.kafka.topic.orgId"
          value: "$NAMESPACE"
       - op: add

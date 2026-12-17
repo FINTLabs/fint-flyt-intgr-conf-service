@@ -2,8 +2,6 @@ fint:
   application-id: fint-flyt-intgr-conf-service
 
 server:
-  error:
-    include-message: always
   # Arvet fra discovery-service, som har hevet grensen fra Tomcats 8KB siden 2022. Begrunnelsen står
   # ingen steder, men uten den kan en request som i dag får 200 få 431 etter cutover.
   max-http-request-header-size: 40KB
@@ -21,6 +19,11 @@ spring:
 
 novari:
   flyt:
+    catalog:
+      template:
+        archive:
+          fint-base-url: https://api.felleskomponent.no
+
     security:
       # Open as before; the ingress only routes /api/intern/*, so these are reached with port-forward only.
       public-paths:
