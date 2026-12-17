@@ -2,6 +2,7 @@ package no.novari.flyt.catalog.valueconverting.api.dto
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import no.novari.flyt.catalog.template.model.Selectable
+import no.novari.flyt.catalog.template.model.SelectableValueTemplate
 
 data class ValueConversionTemplate(
     val translationKeyPrefix: String,
@@ -9,7 +10,15 @@ data class ValueConversionTemplate(
     val from: ApplicationAndType,
     val to: ApplicationAndType,
     val conversions: ConversionRows,
+    val targetTypes: List<TargetType> = emptyList(),
 ) {
+    data class TargetType(
+        val value: String,
+        val displayName: String,
+        val archiveFieldKey: String,
+        val selection: SelectableValueTemplate,
+    )
+
     data class NameField(
         val key: String,
         val labelKey: String,

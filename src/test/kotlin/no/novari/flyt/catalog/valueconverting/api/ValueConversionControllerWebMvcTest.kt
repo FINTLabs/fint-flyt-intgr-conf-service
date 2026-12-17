@@ -1,6 +1,7 @@
 package no.novari.flyt.catalog.valueconverting.api
 
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.template.TestTemplateServices
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionValidationException
@@ -64,8 +65,10 @@ class ValueConversionControllerWebMvcTest {
 
         mockMvc =
             MockMvcBuilders
-                .standaloneSetup(controller, ValueConversionTemplateController())
-                .setControllerAdvice(ValueConversionExceptionHandler())
+                .standaloneSetup(
+                    controller,
+                    ValueConversionTemplateController(TestTemplateServices.archiveTemplateService()),
+                ).setControllerAdvice(ValueConversionExceptionHandler())
                 .setMessageConverters(JacksonJsonHttpMessageConverter(objectMapper.rebuild()))
                 .setValidator(validator)
                 .build()
@@ -90,6 +93,7 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.to.application.selectables[0].value").value("fylkesrad"))
             .andExpect(jsonPath("$.to.type.selectables[0].value").value("filformat"))
             .andExpect(jsonPath("$.to.type.selectables[1].value").value("text"))
+            .andExpect(jsonPath("$.targetTypes").isArray)
             .andExpect(jsonPath("$.conversions.key").value("convertingArray"))
             .andExpect(jsonPath("$.conversions.payloadKey").value("convertingMap"))
             .andExpect(jsonPath("$.conversions.enableRowChangesWhenAllSet[0]").value("fromApplicationId"))
