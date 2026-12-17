@@ -15,10 +15,10 @@ import no.novari.flyt.catalog.integration.application.IntegrationService
 import no.novari.flyt.catalog.integration.application.IntegrationService.Companion.INTEGRATION_SORT_FIELDS
 import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidationService
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
-import no.novari.flyt.catalog.integration.web.ForbiddenWithoutBodyException
 import no.novari.flyt.catalog.integration.web.IntegrationAlreadyExistsException
 import no.novari.flyt.catalog.integration.web.NotFoundException
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import no.novari.flyt.security.UrlPaths.INTERNAL_API
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -43,16 +43,40 @@ class IntegrationController(
 ) {
     @GetMapping
     @Operation(summary = "List integrations", operationId = "listIntegrations")
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "Integrations the user has access to"),
+            ApiResponse(responseCode = "400", description = "Paging or sorting parameters without side"),
+            ApiResponse(responseCode = "403", description = "Source application access denied for a requested filter"),
+        ],
+    )
     fun listIntegrations(
         @Parameter(description = "Filter by source application identifier")
         @RequestParam(required = false) sourceApplicationId: Long?,
+        @Parameter(hidden = true)
+        @RequestParam requestParams: Map<String, String>,
     ): Collection<IntegrationDto> {
+        // Without this, a page request that lacks `side` would silently get the whole list.
+        val pageParams = requestParams.keys.filter { it in PAGE_ONLY_PARAMS }
+        if (pageParams.isNotEmpty()) {
+            throw ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Request parameter 'side' is required with ${pageParams.joinToString { "'$it'" }}",
+            )
+        }
         val sourceApplicationIds = resolveAuthorizedSourceApplicationIds(setOfNotNull(sourceApplicationId))
         return integrationService.findAllBySourceApplicationIds(sourceApplicationIds)
     }
 
     @GetMapping(params = ["side"])
     @Operation(summary = "List integrations with pagination", operationId = "listIntegrationsPaginated")
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "Integrations the user has access to"),
+            ApiResponse(responseCode = "400", description = "Invalid paging or sorting"),
+            ApiResponse(responseCode = "403", description = "Source application access denied for a requested filter"),
+        ],
+    )
     fun listIntegrationsPaginated(
         @Parameter(description = "Zero-based page number")
         @RequestParam(name = "side")
@@ -129,8 +153,8 @@ class IntegrationController(
         value = [
             ApiResponse(responseCode = "200", description = "Integration created"),
             ApiResponse(responseCode = "403", description = "Source application access denied"),
+            ApiResponse(responseCode = "400", description = "Invalid integration"),
             ApiResponse(responseCode = "409", description = "Integration already exists"),
-            ApiResponse(responseCode = "422", description = "Invalid integration"),
         ],
     )
     fun createIntegration(
@@ -152,7 +176,8 @@ class IntegrationController(
         value = [
             ApiResponse(responseCode = "200", description = "Integration updated"),
             ApiResponse(responseCode = "404", description = "Integration not found or no access to it"),
-            ApiResponse(responseCode = "422", description = "Invalid integration"),
+            ApiResponse(responseCode = "400", description = "Malformed request body"),
+            ApiResponse(responseCode = "422", description = "The update breaks an integration rule"),
         ],
     )
     fun updateIntegration(
@@ -186,8 +211,8 @@ class IntegrationController(
         val authorizedSourceApplicationIds =
             authorizationService.getUserAuthorizedSourceApplicationIds(candidateSourceApplicationIds)
 
-        if (!authorizedSourceApplicationIds.containsAll(requestedIds)) {
-            throw ForbiddenWithoutBodyException()
+        (requestedIds - authorizedSourceApplicationIds).firstOrNull()?.let {
+            throw SourceApplicationForbiddenException(it)
         }
 
         return authorizedSourceApplicationIds
@@ -202,5 +227,10 @@ class IntegrationController(
         ) {
             throw IntegrationAlreadyExistsException()
         }
+    }
+
+    private companion object {
+        val PAGE_ONLY_PARAMS =
+            setOf("antall", "sorteringFelt", "sorteringRetning", "sort", "sourceApplicationIds", "state")
     }
 }

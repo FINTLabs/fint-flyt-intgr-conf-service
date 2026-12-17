@@ -4,37 +4,43 @@ import jakarta.validation.ConstraintViolation
 import org.springframework.stereotype.Service
 import org.springframework.validation.BindingResult
 import org.springframework.validation.FieldError
-import org.springframework.validation.ObjectError
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.method.annotation.HandlerMethodValidationException
 
 @Service
 class ValidationErrorsFormattingService {
-    fun <T> format(errors: Set<ConstraintViolation<T>>): String {
+    fun <T> format(errors: Set<ConstraintViolation<T>>): String =
+        format(errors.map { it.propertyPath.toString() to it.message })
+
+    fun format(bindingResult: BindingResult): String =
+        format(
+            bindingResult.allErrors.map { error ->
+                val fieldError = error as? FieldError
+                // A binding failure's message names Java types and the rejected value.
+                val message = if (fieldError?.isBindingFailure == true) "has an invalid value" else error.defaultMessage
+                // An @AssertTrue property checks several fields, and its name means nothing to the client.
+                val path = if (fieldError?.code == "AssertTrue") null else fieldError?.field ?: error.objectName
+                path to message
+            },
+        )
+
+    fun format(exception: HandlerMethodValidationException): String =
+        format(
+            exception.parameterValidationResults.flatMap { result ->
+                val parameter = result.methodParameter
+                val name =
+                    parameter.getParameterAnnotation(RequestParam::class.java)?.name?.ifBlank { null }
+                        ?: parameter.parameterName
+                result.resolvableErrors.map { name to it.defaultMessage }
+            },
+        )
+
+    private fun format(errors: List<Pair<String?, String?>>): String {
         val validationErrors =
             errors
-                .map { constraintViolation ->
-                    val propertyPath = constraintViolation.propertyPath.toString()
-                    val formattedPropertyPath = if (propertyPath.isBlank()) "" else "$propertyPath "
-                    "'$formattedPropertyPath${constraintViolation.message}'"
-                }.sorted()
-                .joinToString(prefix = "[", postfix = "]")
-
-        return "Validation error${if (errors.size > 1) "s" else ""}: $validationErrors"
-    }
-
-    fun format(bindingResult: BindingResult): String {
-        return format(bindingResult.allErrors)
-    }
-
-    private fun format(errors: List<ObjectError>): String {
-        val validationErrors =
-            errors
-                .map { error ->
-                    val propertyPath =
-                        (error as? FieldError)?.field
-                            ?: error.objectName.takeIf { it.isNotBlank() }
-                            ?: ""
-                    val formattedPropertyPath = if (propertyPath.isBlank()) "" else "$propertyPath "
-                    "'$formattedPropertyPath${error.defaultMessage}'"
+                .map { (path, message) ->
+                    val formattedPath = if (path.isNullOrBlank()) "" else "$path "
+                    "'$formattedPath$message'"
                 }.sorted()
                 .joinToString(prefix = "[", postfix = "]")
 

@@ -16,9 +16,9 @@ import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidatio
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
 import no.novari.flyt.catalog.integration.validation.IntegrationValidationContext
 import no.novari.flyt.catalog.integration.validation.IntegrationValidatorFactory
-import no.novari.flyt.catalog.integration.web.GlobalExceptionHandler
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
+import no.novari.flyt.catalog.web.GlobalExceptionHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.hibernate.validator.HibernateValidator
 import org.hibernate.validator.HibernateValidatorFactory
@@ -287,7 +287,7 @@ class IntegrationHttpContractTest {
                 denyAccessToSourceApplication(1L)
             }
 
-            "integration/post/unprocessable-missing-fields" -> {
+            "integration/post/bad-request-missing-fields" -> {
                 requestIsRejectedBeforeServiceLayer()
             }
 

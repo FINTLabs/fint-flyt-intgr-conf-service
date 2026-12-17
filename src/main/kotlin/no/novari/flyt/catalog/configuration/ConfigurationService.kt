@@ -11,7 +11,9 @@ import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.convert.QueryByExamplePredicateBuilder
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.data.repository.findByIdOrNull
+import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
+import org.springframework.web.server.ResponseStatusException
 
 @Service
 class ConfigurationService(
@@ -72,7 +74,10 @@ class ConfigurationService(
         configurationId: Long,
         configurationPatchDto: ConfigurationPatchDto,
     ): ConfigurationDto {
-        val configuration = requireNotNull(configurationRepository.findByIdOrNull(configurationId))
+        // Deleted after the controller found it: the same 404 as for an unknown id.
+        val configuration =
+            configurationRepository.findByIdOrNull(configurationId)
+                ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
 
         configurationPatchDto.integrationMetadataId?.let { configuration.integrationMetadataId = it }
         configurationPatchDto.completed?.takeIf { it }?.let { configuration.completed = it }

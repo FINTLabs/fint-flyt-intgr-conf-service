@@ -2,7 +2,7 @@
   "id": "discovery/metadata-unsupported-combination/bad-request",
   "domain": "discovery",
   "surface": "GET /api/intern/metadata?kildeapplikasjonId&kildeapplikasjonIntegrasjonId&bareSisteVersjoner",
-  "description": "Alle tre parametrene samtidig treffer en egen handlermetode som ALLTID svarer 400 med tom body, uten å røre tjenestelaget. Kombinasjonen er altså eksplisitt avvist framfor å falle gjennom til en av de andre variantene. Returtypen på metoden er Collection<IntegrationMetadata>, men den brukes aldri - svaret har ingen body.",
+  "description": "Alle tre parametrene samtidig treffer en egen handlermetode som alltid svarer 400, uten å røre tjenestelaget. Kombinasjonen er altså eksplisitt avvist framfor å falle gjennom til en av de andre variantene.",
   "request": {
     "method": "GET",
     "path": "/api/intern/metadata",
@@ -19,6 +19,12 @@
     }
   },
   "expectedResponse": {
-    "status": 400
+    "status": 400,
+    "contentType": "application/problem+json",
+    "body": {
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "Request parameter 'bareSisteVersjoner' cannot be combined with 'kildeapplikasjonIntegrasjonId'"
+    }
   }
 }

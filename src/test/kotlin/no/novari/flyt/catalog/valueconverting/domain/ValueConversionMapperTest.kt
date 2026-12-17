@@ -91,7 +91,7 @@ class ValueConversionMapperTest {
 
         assertEquals(
             "Validation error: convertingMap contains duplicate keys after trimming",
-            exception.message,
+            exception.reason,
         )
     }
 
@@ -161,7 +161,7 @@ class ValueConversionMapperTest {
 
         assertEquals(
             "Validation error: convertingMap contains duplicate keys after trimming",
-            exception.message,
+            exception.reason,
         )
         assertEquals("Old Display Name", entity.displayName)
         assertEquals(1L, entity.fromApplicationId)

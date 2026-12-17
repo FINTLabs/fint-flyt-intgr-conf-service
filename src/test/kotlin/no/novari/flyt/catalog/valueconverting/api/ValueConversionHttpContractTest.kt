@@ -10,6 +10,7 @@ import no.novari.flyt.catalog.contract.fixtures.HttpContractFixture
 import no.novari.flyt.catalog.contract.fixtures.HttpContractFixtureRunner
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
+import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionSnapshot
@@ -19,6 +20,7 @@ import no.novari.flyt.catalog.valueconverting.application.ValueConversionService
 import no.novari.flyt.catalog.valueconverting.domain.ValueConversion
 import no.novari.flyt.catalog.valueconverting.domain.ValueConversionHistoryService
 import no.novari.flyt.catalog.valueconverting.infrastructure.persistence.ValueConversionRepository
+import no.novari.flyt.catalog.web.GlobalExceptionHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.params.ParameterizedTest
@@ -78,7 +80,7 @@ class ValueConversionHttpContractTest {
                         authorizationService,
                         valueConversionHistoryService,
                     ),
-                ).setControllerAdvice(ValueConversionExceptionHandler())
+                ).setControllerAdvice(GlobalExceptionHandler(ValidationErrorsFormattingService()))
                 .setCustomArgumentResolvers(PageableHandlerMethodArgumentResolver())
                 .setMessageConverters(JacksonJsonHttpMessageConverter(OBJECT_MAPPER.rebuild()))
                 .setValidator(LocalValidatorFactoryBean().apply { afterPropertiesSet() })
@@ -165,7 +167,7 @@ class ValueConversionHttpContractTest {
             "value-converting/list/bad-request-unknown-sort-property",
             "value-converting/list/bad-request-invalid-instant",
             "value-converting/list/bad-request-inverted-created-range",
-            "value-converting/post/unprocessable-missing-display-name",
+            "value-converting/post/bad-request-missing-display-name",
             -> {
                 requestIsRejectedBeforeServiceLayer()
             }

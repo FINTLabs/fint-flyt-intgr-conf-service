@@ -3,12 +3,14 @@ package no.novari.flyt.catalog.valueconverting.api
 import no.novari.flyt.audit.history.EntityHistoryEntryDto
 import no.novari.flyt.audit.history.HistoryEntryDto
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionSnapshot
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionService
 import no.novari.flyt.catalog.valueconverting.domain.ValueConversion
 import no.novari.flyt.catalog.valueconverting.domain.ValueConversionHistoryService
 import no.novari.flyt.catalog.valueconverting.infrastructure.persistence.ValueConversionRepository
+import no.novari.flyt.catalog.web.GlobalExceptionHandler
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -67,7 +69,7 @@ class ValueConversionHistoryRoutingWebMvcTest {
         mockMvc =
             MockMvcBuilders
                 .standaloneSetup(valueConversionController, historyController)
-                .setControllerAdvice(ValueConversionExceptionHandler())
+                .setControllerAdvice(GlobalExceptionHandler(ValidationErrorsFormattingService()))
                 .setCustomArgumentResolvers(PageableHandlerMethodArgumentResolver())
                 .setMessageConverters(JacksonJsonHttpMessageConverter(JsonMapper.builder().findAndAddModules()))
                 .build()

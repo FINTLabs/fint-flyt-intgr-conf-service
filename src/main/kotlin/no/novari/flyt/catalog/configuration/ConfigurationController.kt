@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.ConstraintViolation
 import jakarta.validation.Validator
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
 import jakarta.validation.groups.Default
 import no.novari.flyt.catalog.configuration.model.configuration.dtos.ConfigurationDto
 import no.novari.flyt.catalog.configuration.model.configuration.dtos.ConfigurationPageResponse
@@ -44,16 +46,23 @@ class ConfigurationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Configurations of integrations the user has access to"),
+            ApiResponse(responseCode = "400", description = "Invalid paging or sorting"),
             ApiResponse(responseCode = "403", description = "Source application access denied for integrasjonId"),
         ],
     )
     fun getConfigurations(
         @Parameter(description = "Zero-based page number")
-        @RequestParam(name = "side") page: Int,
+        @RequestParam(name = "side")
+        @Min(0)
+        page: Int,
         @Parameter(description = "Number of configurations per page")
-        @RequestParam(name = "antall") size: Int,
+        @RequestParam(name = "antall")
+        @Min(1)
+        size: Int,
         @Parameter(description = "Property to sort by")
-        @RequestParam(name = "sorteringFelt") sortProperty: String,
+        @RequestParam(name = "sorteringFelt")
+        @NotBlank
+        sortProperty: String,
         @Parameter(description = "Sort direction")
         @RequestParam(name = "sorteringRetning") sortDirection: Sort.Direction,
         @Parameter(description = "Filter by integration identifier")
@@ -107,6 +116,10 @@ class ConfigurationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Configuration created"),
+            ApiResponse(
+                responseCode = "400",
+                description = "Malformed body, or integrationId or integrationMetadataId missing",
+            ),
             ApiResponse(responseCode = "403", description = "Integration unknown or access denied"),
             ApiResponse(responseCode = "422", description = "Invalid configuration"),
         ],
@@ -114,10 +127,11 @@ class ConfigurationController(
     fun postConfiguration(
         @RequestBody configurationDto: ConfigurationDto,
     ): ConfigurationDto {
-        configurationAccess.checkAccessToIntegration(requireNotNull(configurationDto.integrationId))
+        val integrationId = required(configurationDto.integrationId, "integrationId")
+        configurationAccess.checkAccessToIntegration(integrationId)
         validateBeanConstraints(
-            requireNotNull(configurationDto.integrationId),
-            requireNotNull(configurationDto.integrationMetadataId),
+            integrationId,
+            required(configurationDto.integrationMetadataId, "integrationMetadataId"),
             configurationDto,
         )
         return configurationService.save(configurationDto)
@@ -128,6 +142,7 @@ class ConfigurationController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Configuration updated"),
+            ApiResponse(responseCode = "400", description = "Malformed body"),
             ApiResponse(
                 responseCode = "403",
                 description = "The configuration is completed",
@@ -197,6 +212,12 @@ class ConfigurationController(
             ?.takeIf { it.integrationId?.let(hasAccess) == true }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND)
     }
+
+    private fun required(
+        value: Long?,
+        field: String,
+    ): Long =
+        value ?: throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Validation error: ['$field must not be null']")
 
     private fun validateIsNotCompleted(configurationDto: ConfigurationDto) {
         if (configurationDto.completed) {
