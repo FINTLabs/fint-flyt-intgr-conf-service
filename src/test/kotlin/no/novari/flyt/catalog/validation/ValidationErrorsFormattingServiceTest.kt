@@ -54,6 +54,29 @@ class ValidationErrorsFormattingServiceTest {
         assertEquals("Validation error: ['error message 1']", result)
     }
 
+    @Test
+    fun `gives the violations as fields and messages in the same order as the formatted text`() {
+        val errors =
+            hashSetOf(
+                createConstraintViolation("field2", "error message 2"),
+                createConstraintViolation("", "error message 3"),
+                createConstraintViolation("field1", "error message 1"),
+            )
+
+        assertEquals(
+            listOf(
+                ValidationError(null, "error message 3"),
+                ValidationError("field1", "error message 1"),
+                ValidationError("field2", "error message 2"),
+            ),
+            service.errors(errors),
+        )
+        assertEquals(
+            "Validation errors: ['error message 3', 'field1 error message 1', 'field2 error message 2']",
+            service.format(errors),
+        )
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun createConstraintViolation(
         field: String,

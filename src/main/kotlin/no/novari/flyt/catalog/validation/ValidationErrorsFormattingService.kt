@@ -7,10 +7,22 @@ import org.springframework.validation.FieldError
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 
+/** One validation error: [field] is the path to the invalid value, or null when the rule has no single field. */
+data class ValidationError(
+    val field: String?,
+    val message: String?,
+) {
+    // A function, not a property, so it is not serialized next to field and message.
+    fun text(): String = if (field == null) "$message" else "$field $message"
+}
+
 @Service
 class ValidationErrorsFormattingService {
-    fun <T> format(errors: Set<ConstraintViolation<T>>): String =
-        format(errors.map { it.propertyPath.toString() to it.message })
+    /** The violations sorted like [format] lists them. */
+    fun <T> errors(violations: Set<ConstraintViolation<T>>): List<ValidationError> =
+        violations.map { validationError(it.propertyPath.toString(), it.message) }.sortedBy { it.text() }
+
+    fun <T> format(errors: Set<ConstraintViolation<T>>): String = format(errors(errors))
 
     fun format(bindingResult: BindingResult): String =
         format(
@@ -20,7 +32,7 @@ class ValidationErrorsFormattingService {
                 val message = if (fieldError?.isBindingFailure == true) "has an invalid value" else error.defaultMessage
                 // An @AssertTrue property checks several fields, and its name means nothing to the client.
                 val path = if (fieldError?.code == "AssertTrue") null else fieldError?.field ?: error.objectName
-                path to message
+                validationError(path, message)
             },
         )
 
@@ -31,19 +43,20 @@ class ValidationErrorsFormattingService {
                 val name =
                     parameter.getParameterAnnotation(RequestParam::class.java)?.name?.ifBlank { null }
                         ?: parameter.parameterName
-                result.resolvableErrors.map { name to it.defaultMessage }
+                result.resolvableErrors.map { validationError(name, it.defaultMessage) }
             },
         )
 
-    private fun format(errors: List<Pair<String?, String?>>): String {
+    fun format(errors: List<ValidationError>): String {
         val validationErrors =
             errors
-                .map { (path, message) ->
-                    val formattedPath = if (path.isNullOrBlank()) "" else "$path "
-                    "'$formattedPath$message'"
-                }.sorted()
-                .joinToString(prefix = "[", postfix = "]")
-
+                .sortedBy { it.text() }
+                .joinToString(prefix = "[", postfix = "]") { "'${it.text()}'" }
         return "Validation error${if (errors.size > 1) "s" else ""}: $validationErrors"
     }
+
+    private fun validationError(
+        path: String?,
+        message: String?,
+    ) = ValidationError(path?.ifBlank { null }, message)
 }

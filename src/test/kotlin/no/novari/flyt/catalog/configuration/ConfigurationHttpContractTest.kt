@@ -23,6 +23,7 @@ import no.novari.flyt.catalog.integration.persistence.IntegrationRepository
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
+import no.novari.flyt.catalog.web.GlobalExceptionHandler
 import no.novari.flyt.security.FlytAccess
 import org.assertj.core.api.Assertions.assertThat
 import org.hibernate.validator.HibernateValidator
@@ -93,7 +94,7 @@ class ConfigurationHttpContractTest {
                         configurationAccess,
                         configurationHistoryService,
                     ),
-                ).setControllerAdvice(ApiExceptionHandler(ValidationErrorsFormattingService()))
+                ).setControllerAdvice(GlobalExceptionHandler(ValidationErrorsFormattingService()))
                 .setCustomArgumentResolvers(PageableHandlerMethodArgumentResolver())
                 .setMessageConverters(JacksonJsonHttpMessageConverter(OBJECT_MAPPER.rebuild()))
                 .build()
@@ -101,7 +102,7 @@ class ConfigurationHttpContractTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("httpContractFixtures")
-    fun `HTTP-kontrakten er uendret`(fixture: HttpContractFixture) {
+    fun `svarer som fixturen beskriver`(fixture: HttpContractFixture) {
         stubServiceLayerFor(fixture)
 
         HttpContractFixtureRunner(
