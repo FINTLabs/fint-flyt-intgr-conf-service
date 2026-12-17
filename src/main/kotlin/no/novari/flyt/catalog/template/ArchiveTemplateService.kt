@@ -137,7 +137,7 @@ class ArchiveTemplateService(
                             type = ValueTemplate.Type.DYNAMIC_STRING,
                             search =
                                 UrlBuilder(
-                                    urlTemplate = "api/intern/arkiv/saker/{caseId}/tittel",
+                                    urlTemplate = "api/intern/arkiv/saker/{caseId}/finnes",
                                     valueRefPerPathParamKey = mapOf("caseId" to "caseId"),
                                 ),
                         ),
