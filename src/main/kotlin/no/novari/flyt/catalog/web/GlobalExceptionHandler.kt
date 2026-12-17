@@ -23,8 +23,7 @@ import tools.jackson.databind.exc.MismatchedInputException
 
 /**
  * The service's error responses: ProblemDetail, with the status rules from FFS-2281. Global, so errors raised before a
- * controller is chosen (unknown route, wrong method, missing parameter) get the same format. Every response goes
- * through [handleExceptionInternal], which [no.novari.flyt.catalog.configuration.ApiExceptionHandler] overrides.
+ * controller is chosen (unknown route, wrong method, missing parameter) get the same format.
  */
 @RestControllerAdvice
 class GlobalExceptionHandler(

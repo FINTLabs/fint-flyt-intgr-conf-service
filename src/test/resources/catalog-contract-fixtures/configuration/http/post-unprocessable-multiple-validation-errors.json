@@ -2,7 +2,7 @@
   "id": "configuration/post/unprocessable-multiple-validation-errors",
   "domain": "configuration",
   "surface": "POST /api/intern/konfigurasjoner",
-  "description": "Flere feil gir flertall - 'Validation errors:' - og listen er sortert alfabetisk, ikke i den rekkefølgen valideringen fant dem. Sorteringen er det som gjør meldingen deterministisk, og er derfor del av kontrakten.",
+  "description": "Flere feil gir flertall - 'Validation errors:' - og listen er sortert alfabetisk, ikke i den rekkefølgen valideringen fant dem. errors[] har feilene som { field, message } i samme rekkefølge som detail. Sorteringen er det som gjør svaret deterministisk, og er derfor del av kontrakten.",
   "request": {
     "method": "POST",
     "path": "/api/intern/konfigurasjoner",
@@ -25,14 +25,21 @@
   },
   "expectedResponse": {
     "status": 422,
-    "contentType": "application/json",
-    "ignoredPaths": ["$.timestamp"],
+    "contentType": "application/problem+json",
     "body": {
+      "title": "Unprocessable Content",
       "status": 422,
-      "error": "Unprocessable Content",
-      "message": "Validation errors: ['mapping.valueMappingPerKey[tittel].mappingString must not be null', 'mapping.valueMappingPerKey[tittel].type must not be null']",
-      "path": "/api/intern/konfigurasjoner",
-      "timestamp": "2026-01-15T09:00:00Z"
+      "detail": "Validation errors: ['mapping.valueMappingPerKey[tittel].mappingString must not be null', 'mapping.valueMappingPerKey[tittel].type must not be null']",
+      "errors": [
+        {
+          "field": "mapping.valueMappingPerKey[tittel].mappingString",
+          "message": "must not be null"
+        },
+        {
+          "field": "mapping.valueMappingPerKey[tittel].type",
+          "message": "must not be null"
+        }
+      ]
     }
   }
 }

@@ -242,10 +242,11 @@ class ConfigurationController(
             }
 
         if (constraintViolations.isNotEmpty()) {
+            val errors = validationErrorsFormattingService.errors(constraintViolations)
             throw ResponseStatusException(
                 HttpStatus.UNPROCESSABLE_CONTENT,
-                validationErrorsFormattingService.format(constraintViolations),
-            )
+                validationErrorsFormattingService.format(errors),
+            ).apply { body.setProperty("errors", errors) }
         }
     }
 }

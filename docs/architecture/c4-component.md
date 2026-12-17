@@ -109,7 +109,6 @@ aktive og hvilken konfigurasjon som er aktiv.
 | `application.IntegrationUpdateValidationService` | Validerer en endring før den lagres                                 |
 | `validation.IntegrationValidatorFactory`         | Bygger validatoren med konfigurasjonen fra Configuration            |
 | `persistence.IntegrationRepository`              | Spring Data-repository mot integration-skjemaet                     |
-| `web.GlobalExceptionHandler`                     | Problem Details for `IntegrationController`                         |
 
 Persistence uniten har Hibernates bean-validering ved lagring slått av. Valideringen skjer i
 API-laget: med `@Valid` ved opprettelse og i `IntegrationUpdateValidationService` ved endring.
@@ -131,7 +130,6 @@ mappingtreet fra instansfelter til destinasjonens felter.
 | `validation.ConfigurationValidatorFactory` | Bygger validatoren med integrasjon og metadata fra Integration og Discovery |
 | `validation.ValidatorConfiguration`        | Domenets egen `ValidatorFactory`, `configurationHibernateValidatorFactory`  |
 | `validation.constraints.*`                 | Regler for mappingtreet, nøkler og verdityper                               |
-| `ApiExceptionHandler`                      | Feilsvar for de to kontrollerne                                             |
 
 Domenets `ValidatorFactory` brukes både av `ConfigurationValidatorFactory` og av Hibernate ved
 lagring i configuration sin persistence unit. MVC-valideringen og de andre domenene bruker Spring
@@ -153,7 +151,6 @@ destinasjonen forstår.
 | `application.ValueConversionService`                   | Oppslag, opprettelse, erstatning og sletting                  |
 | `domain.ValueConversionHistoryService`                 | Envers-historikk                                              |
 | `infrastructure.persistence.ValueConversionRepository` | Spring Data-repository med spesifikasjoner for filtrering     |
-| `api.ValueConversionExceptionHandler`                  | Problem Details for de to kontrollerne                        |
 
 ## Discovery
 
@@ -169,7 +166,6 @@ instansmetadata som beskriver feltene, kategoriene og objektsamlingene i en inst
 | `kafka.IntegrationMetadataEventConsumerConfiguration` | Topic og feilhåndtering for metadatahendelsene    |
 | `kafka.IntegrationMetadataEventHandler`               | `@KafkaListener`, lagrer en ny versjon én gang    |
 | `mapping.*`                                           | Mapping mellom entiteter og DTO-er                |
-| `IntegrationMetadataRequestExceptionHandler`          | Feilsvar for `IntegrationMetadataController`      |
 
 Lagringen fra hendelsene er idempotent: `IntegrationMetadataEventHandler` sjekker om versjonen
 finnes, og databasen har en unik constraint på kildeapplikasjon, integrasjons-ID og versjon.
@@ -217,6 +213,7 @@ domenets transaksjonsmanager.
 | Komponent  | Hvor                                                                            | Innhold                                                                        |
 | ---------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Validering | [`catalog.validation`](../../src/main/kotlin/no/novari/flyt/catalog/validation) | `ValidationErrorsFormattingService` og `HibernateConstraintValidator`          |
+| Feilsvar   | [`catalog.web`](../../src/main/kotlin/no/novari/flyt/catalog/web)               | `GlobalExceptionHandler`: Problem Details for alle domenene                    |
 | OpenAPI    | [`catalog.openapi`](../../src/main/kotlin/no/novari/flyt/catalog/openapi)       | Felles OpenAPI-oppsett. Hvert domene har sin egen gruppe i `<domene>.openapi`. |
 | Sikkerhet  | `flyt-security-starter`, `catalog.security`                                     | Filterkjeder, roller per organisasjon og `AuthorizationService` (`FlytAccess`) |
 | Audit      | `flyt-audit-starter`                                                            | Auditkolonner, Envers-historikk og visningsnavn for aktører                    |

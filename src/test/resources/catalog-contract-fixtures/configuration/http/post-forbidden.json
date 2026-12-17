@@ -26,16 +26,11 @@
   },
   "expectedResponse": {
     "status": 403,
-    "contentType": "application/json",
-    "ignoredPaths": [
-      "$.timestamp"
-    ],
+    "contentType": "application/problem+json",
     "body": {
+      "title": "Forbidden",
       "status": 403,
-      "error": "Forbidden",
-      "message": "You do not have access to integration with id=20",
-      "path": "/api/intern/konfigurasjoner",
-      "timestamp": "2026-01-15T09:00:00Z"
+      "detail": "You do not have access to integration with id=20"
     }
   }
 }
