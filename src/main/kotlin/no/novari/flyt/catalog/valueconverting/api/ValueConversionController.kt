@@ -98,7 +98,8 @@ class ValueConversionController(
                 ApiResponse(responseCode = "200", description = "Verdikonverteringen ble opprettet."),
                 ApiResponse(responseCode = "401", description = "Mangler gyldig autentisering."),
                 ApiResponse(responseCode = "403", description = "Brukeren har ikke tilgang."),
-                ApiResponse(responseCode = "422", description = "Forespørselen kunne ikke valideres."),
+                ApiResponse(responseCode = "400", description = "Ugyldig forespørsel."),
+                ApiResponse(responseCode = "422", description = "Konverteringstabellen er ugyldig."),
             ],
     )
     fun postValueConversion(
@@ -124,7 +125,8 @@ class ValueConversionController(
                     responseCode = "404",
                     description = "Verdikonverteringen finnes ikke, eller brukeren har ikke tilgang.",
                 ),
-                ApiResponse(responseCode = "422", description = "Forespørselen kunne ikke valideres."),
+                ApiResponse(responseCode = "400", description = "Ugyldig forespørsel."),
+                ApiResponse(responseCode = "422", description = "Konverteringstabellen er ugyldig."),
             ],
     )
     fun putValueConversion(

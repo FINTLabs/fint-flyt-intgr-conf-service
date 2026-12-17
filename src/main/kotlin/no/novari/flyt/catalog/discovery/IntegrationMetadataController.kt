@@ -13,6 +13,7 @@ import no.novari.flyt.catalog.discovery.model.dtos.InstanceMetadataContentDto
 import no.novari.flyt.catalog.discovery.model.dtos.IntegrationMetadataDto
 import no.novari.flyt.catalog.discovery.model.entities.IntegrationMetadata
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
 import no.novari.flyt.security.UrlPaths.INTERNAL_API
 import org.springframework.http.HttpStatus
@@ -38,9 +39,10 @@ class IntegrationMetadataController(
     @GetMapping(params = ["kildeapplikasjonId", "kildeapplikasjonIntegrasjonId", "bareSisteVersjoner"])
     @Hidden
     fun getIntegrationMetadataForSourceApplication(): ResponseEntity<Collection<IntegrationMetadata>> =
-        ResponseEntity
-            .badRequest()
-            .build()
+        throw ResponseStatusException(
+            HttpStatus.BAD_REQUEST,
+            "Request parameter 'bareSisteVersjoner' cannot be combined with 'kildeapplikasjonIntegrasjonId'",
+        )
 
     @GetMapping(params = ["kildeapplikasjonId"])
     @Operation(summary = "List metadata for a source application", operationId = "getSourceApplicationMetadata")
@@ -75,8 +77,8 @@ class IntegrationMetadataController(
         val requestedSourceApplicationIds = sourceApplicationIds.toSet()
         val authorizedSourceApplicationIds =
             authorizationService.getUserAuthorizedSourceApplicationIds(requestedSourceApplicationIds)
-        if (!authorizedSourceApplicationIds.containsAll(requestedSourceApplicationIds)) {
-            throw ResponseStatusException(HttpStatus.FORBIDDEN)
+        (requestedSourceApplicationIds - authorizedSourceApplicationIds).firstOrNull()?.let {
+            throw SourceApplicationForbiddenException(it)
         }
 
         val integrationMetadata =
@@ -136,9 +138,9 @@ class IntegrationMetadataController(
     @ApiResponses(
         value = [
             ApiResponse(responseCode = "200", description = "Metadata version published"),
+            ApiResponse(responseCode = "400", description = "Invalid metadata"),
             ApiResponse(responseCode = "403", description = "Source application access denied"),
             ApiResponse(responseCode = "409", description = "Metadata version already exists"),
-            ApiResponse(responseCode = "422", description = "Invalid metadata"),
         ],
     )
     fun post(
@@ -163,7 +165,7 @@ class IntegrationMetadataController(
                     )
             }
             throw ResponseStatusException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
+                HttpStatus.BAD_REQUEST,
                 formattedErrors,
             )
         }

@@ -18,7 +18,7 @@
     "body": {
       "title": "Bad Request",
       "status": 400,
-      "detail": "Validation error: 'page' is required"
+      "detail": "Validation error: ['page must not be null']"
     }
   }
 }

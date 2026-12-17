@@ -17,6 +17,8 @@ import org.mockito.kotlin.whenever
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
 import org.springframework.data.domain.Pageable
+import org.springframework.http.HttpStatus
+import org.springframework.web.server.ResponseStatusException
 import java.util.Optional
 
 class ConfigurationServiceTest {
@@ -110,14 +112,16 @@ class ConfigurationServiceTest {
     }
 
     @Test
-    fun `updateById throws when the configuration does not exist`() {
+    fun `updateById gives 404 when the configuration no longer exists`() {
         val configurationPatchDto = ConfigurationPatchDto(null, null, "Test comment", null)
 
         whenever(configurationRepository.findById(any())).thenReturn(Optional.empty())
 
-        assertThrows<IllegalArgumentException> {
-            configurationService.updateById(123L, configurationPatchDto)
-        }
+        val exception =
+            assertThrows<ResponseStatusException> {
+                configurationService.updateById(123L, configurationPatchDto)
+            }
+        assertEquals(HttpStatus.NOT_FOUND, exception.statusCode)
     }
 
     @Test

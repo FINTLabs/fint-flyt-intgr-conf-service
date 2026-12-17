@@ -6,10 +6,10 @@ import no.novari.flyt.catalog.integration.api.dto.IntegrationPostDto
 import no.novari.flyt.catalog.integration.application.IntegrationService
 import no.novari.flyt.catalog.integration.application.IntegrationUpdateValidationService
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
-import no.novari.flyt.catalog.integration.web.ForbiddenWithoutBodyException
 import no.novari.flyt.catalog.integration.web.IntegrationAlreadyExistsException
 import no.novari.flyt.catalog.integration.web.NotFoundException
 import no.novari.flyt.catalog.security.AuthorizationService
+import no.novari.flyt.catalog.security.SourceApplicationForbiddenException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -86,7 +86,7 @@ class IntegrationControllerTest {
         whenever(integrationService.findAllBySourceApplicationIds(authorizedSourceApplicationIds))
             .thenReturn(expectedIntegrations)
 
-        val response = controller.listIntegrations(null)
+        val response = controller.listIntegrations(null, emptyMap())
 
         assertEquals(expectedIntegrations.size, response.size)
         assertTrue(response.containsAll(expectedIntegrations))
@@ -184,13 +184,13 @@ class IntegrationControllerTest {
     }
 
     @Test
-    fun `throws forbidden without body when filtering by unauthorized source application id`() {
+    fun `throws forbidden naming the source application when filtering by one without access`() {
         whenever(authorizationService.getUserAuthorizedSourceApplicationIds(setOf(3L)))
             .thenReturn(setOf(1L, 2L))
 
-        assertThrows<ForbiddenWithoutBodyException> {
-            controller.listIntegrations(3L)
-        }
+        val exception =
+            assertThrows<SourceApplicationForbiddenException> { controller.listIntegrations(3L, emptyMap()) }
+        assertTrue(exception.reason!!.endsWith("source application with id=3"))
     }
 
     @Test

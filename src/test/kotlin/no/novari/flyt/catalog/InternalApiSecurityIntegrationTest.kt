@@ -22,8 +22,10 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
@@ -34,6 +36,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
 import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.time.Instant
@@ -340,6 +343,197 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
 
         assertThat(delete("/api/intern/konfigurasjoner/${own.id}")).isEqualTo(HttpStatus.NO_CONTENT)
         assertThat(get("/api/intern/konfigurasjoner/${own.id}/history?page=0&size=20")).isEqualTo(HttpStatus.OK)
+    }
+
+    @Test
+    fun `pages integrations with 50 per page when only side is given`() {
+        val sourceApplicationId = 9004L
+        repeat(51) { saved += integration(sourceApplicationId) }
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$sourceApplicationId]"
+
+        val (status, _, body) = call(HttpMethod.GET, "/api/intern/integrasjoner?side=0")
+
+        assertThat(status).isEqualTo(200)
+        assertThat(body!!["content"].size()).isEqualTo(50)
+        assertThat(body["totalElements"].asLong()).isEqualTo(51L)
+    }
+
+    @Test
+    fun `gives 400 for page parameters without side instead of the whole list`() {
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        listOf("antall=25", "sorteringFelt=state", "sorteringRetning=DESC").forEach { query ->
+            assertProblem(
+                call(HttpMethod.GET, "/api/intern/integrasjoner?$query"),
+                400,
+                "Request parameter 'side' is required with '${query.substringBefore('=')}'",
+            )
+        }
+    }
+
+    @Test
+    fun `gives 400 for invalid paging and sorting of integrations`() {
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertProblem(
+            call(HttpMethod.GET, "/api/intern/integrasjoner?side=0&sorteringFelt=nope"),
+            400,
+            "Unknown sort property 'nope'",
+        )
+        assertProblem(
+            call(HttpMethod.GET, "/api/intern/integrasjoner?side=-1"),
+            400,
+            "Validation error: ['side must be greater than or equal to 0']",
+        )
+        assertProblem(
+            call(HttpMethod.GET, "/api/intern/integrasjoner?side=0&antall=0"),
+            400,
+            "Validation error: ['antall must be greater than or equal to 1']",
+        )
+    }
+
+    @Test
+    fun `gives 400 with the old body for invalid paging and sorting of configurations`() {
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+        val base = "/api/intern/konfigurasjoner?sorteringRetning=ASC"
+
+        assertApiError(
+            call(HttpMethod.GET, "$base&side=0&antall=5&sorteringFelt=nope"),
+            400,
+            "Unknown sort property 'nope'",
+        )
+        assertApiError(
+            call(HttpMethod.GET, "$base&side=0&antall=5&sorteringFelt="),
+            400,
+            "Validation error: ['sorteringFelt must not be blank']",
+        )
+        assertApiError(
+            call(HttpMethod.GET, "$base&side=-1&antall=5&sorteringFelt=id"),
+            400,
+            "Validation error: ['side must be greater than or equal to 0']",
+        )
+        assertApiError(
+            call(HttpMethod.GET, "$base&side=0&antall=0&sorteringFelt=id"),
+            400,
+            "Validation error: ['antall must be greater than or equal to 1']",
+        )
+    }
+
+    @Test
+    fun `gives 400 for an invalid request body in every domain`() {
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+
+        assertProblem(call(HttpMethod.POST, "/api/intern/integrasjoner", "{bad"), 400, "Malformed request body")
+        assertProblem(
+            call(HttpMethod.POST, "/api/intern/integrasjoner", "{}"),
+            400,
+            "Validation errors: ['destination must not be blank', 'sourceApplicationId must not be null', " +
+                "'sourceApplicationIntegrationId must not be blank']",
+        )
+        assertProblem(call(HttpMethod.POST, "/api/intern/value-convertings", "{bad"), 400, "Malformed request body")
+        assertProblem(
+            call(HttpMethod.POST, "/api/intern/value-convertings", "{}"),
+            400,
+            "Missing or invalid value for 'displayName'",
+        )
+        assertProblem(call(HttpMethod.POST, "/api/intern/metadata", "{bad"), 400, "Malformed request body")
+        assertThat(call(HttpMethod.POST, "/api/intern/metadata", "{}").first).isEqualTo(400)
+        assertApiError(call(HttpMethod.POST, "/api/intern/konfigurasjoner", "{bad"), 400, "Malformed request body")
+        assertApiError(
+            call(HttpMethod.POST, "/api/intern/konfigurasjoner", "{}"),
+            400,
+            "Validation error: ['integrationId must not be null']",
+        )
+    }
+
+    @Test
+    fun `gives 403 with detail when a request names a source application without access`() {
+        givenUserToken()
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+        val detail =
+            "You do not have permission to access or modify data that is related to source application " +
+                "with id=$OTHER_SOURCE_APPLICATION_ID"
+
+        listOf(
+            "/api/intern/integrasjoner?sourceApplicationId=$OTHER_SOURCE_APPLICATION_ID",
+            "/api/intern/integrasjoner?side=0&sourceApplicationIds=$OTHER_SOURCE_APPLICATION_ID",
+            "/api/intern/metadata?kildeapplikasjonIds=$ACCESSIBLE_SOURCE_APPLICATION_ID,$OTHER_SOURCE_APPLICATION_ID",
+        ).forEach { assertProblem(call(HttpMethod.GET, it), 403, detail) }
+    }
+
+    @Test
+    fun `answers routing errors with problem details`() {
+        givenUserToken()
+
+        assertProblem(
+            call(
+                HttpMethod.GET,
+                "/api/intern/metadata?kildeapplikasjonId=1&kildeapplikasjonIntegrasjonId=a&bareSisteVersjoner=true",
+            ),
+            400,
+            "Request parameter 'bareSisteVersjoner' cannot be combined with 'kildeapplikasjonIntegrasjonId'",
+        )
+        assertProblem(call(HttpMethod.GET, "/api/intern/metadata"), 400)
+        assertProblem(call(HttpMethod.GET, "/api/intern/finnes-ikke"), 404)
+        val methodNotAllowed =
+            client()
+                .put()
+                .uri("/api/intern/integrasjoner/1")
+                .headers { it.setBearerAuth("token") }
+                .exchange { _, response -> response.statusCode.value() to response.headers.allow }
+        assertThat(methodNotAllowed.first).isEqualTo(405)
+        assertThat(methodNotAllowed.second).contains(HttpMethod.GET, HttpMethod.PATCH)
+        assertProblem(call(HttpMethod.PUT, "/api/intern/integrasjoner/1", "{}"), 405)
+    }
+
+    private fun call(
+        method: HttpMethod,
+        path: String,
+        body: String? = null,
+    ): Triple<Int, MediaType?, JsonNode?> =
+        client()
+            .method(method)
+            .uri(path)
+            .headers {
+                it.setBearerAuth("token")
+                it.contentType = MediaType.APPLICATION_JSON
+            }.let { request -> body?.let { request.body(it) } ?: request }
+            .exchange { _, response ->
+                val text = response.body.readAllBytes().decodeToString()
+                Triple(
+                    response.statusCode.value(),
+                    response.headers.contentType,
+                    text.takeIf { it.isNotBlank() }?.let { JsonMapper.shared().readTree(it) },
+                )
+            }
+
+    private fun assertProblem(
+        response: Triple<Int, MediaType?, JsonNode?>,
+        status: Int,
+        detail: String? = null,
+    ) {
+        val (actualStatus, contentType, body) = response
+        assertThat(actualStatus).isEqualTo(status)
+        assertThat(contentType).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON)
+        assertThat(body!!["status"].asInt()).isEqualTo(status)
+        detail?.let { assertThat(body["detail"].asString()).isEqualTo(it) }
+    }
+
+    private fun assertApiError(
+        response: Triple<Int, MediaType?, JsonNode?>,
+        status: Int,
+        message: String,
+    ) {
+        val (actualStatus, contentType, body) = response
+        assertThat(actualStatus).isEqualTo(status)
+        assertThat(contentType).isEqualTo(MediaType.APPLICATION_JSON)
+        assertThat(body!!["status"].asInt()).isEqualTo(status)
+        assertThat(body["message"].asString()).isEqualTo(message)
     }
 
     private fun configuration(integrationId: Long?): Configuration =

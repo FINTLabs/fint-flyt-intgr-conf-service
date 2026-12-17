@@ -1,0 +1,20 @@
+{
+  "id": "value-converting/post/bad-request-missing-display-name",
+  "domain": "value-converting",
+  "surface": "POST /api/intern/value-convertings",
+  "description": "Manglende påkrevd felt gir 400. Jackson feiler før Bean Validation, så detail nevner feltet uten å si om det mangler eller er ugyldig.",
+  "request": {
+    "method": "POST",
+    "path": "/api/intern/value-convertings",
+    "rawBody": "{\"fromApplicationId\":1,\"fromTypeId\":\"fromType\",\"toApplicationId\":\"toAppId\",\"toTypeId\":\"toType\",\"convertingMap\":{\"A\":\"B\"}}"
+  },
+  "expectedResponse": {
+    "status": 400,
+    "contentType": "application/problem+json",
+    "body": {
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "Missing or invalid value for 'displayName'"
+    }
+  }
+}

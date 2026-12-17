@@ -1,8 +1,8 @@
 {
-  "id": "discovery/post/unprocessable-validation-errors",
+  "id": "discovery/post/bad-request-validation-errors",
   "domain": "discovery",
   "surface": "POST /api/intern/metadata",
-  "description": "Valideringen kjøres FØR autorisasjonssjekken, så en ugyldig payload gir 422 uansett om klienten har tilgang til kildeapplikasjonen. Feilene samles og sorteres alfabetisk, med flertallsformen når det er mer enn én.",
+  "description": "Valideringen kjøres FØR autorisasjonssjekken, så en ugyldig payload gir 400 uansett om klienten har tilgang til kildeapplikasjonen. Feilene samles og sorteres alfabetisk, med flertallsformen når det er mer enn én.",
   "request": {
     "method": "POST",
     "path": "/api/intern/metadata",
@@ -19,11 +19,11 @@
     }
   },
   "expectedResponse": {
-    "status": 422,
+    "status": 400,
     "contentType": "application/problem+json",
     "body": {
-      "title": "Unprocessable Content",
-      "status": 422,
+      "title": "Bad Request",
+      "status": 400,
       "detail": "Validation errors: ['integrationDisplayName must not be blank', 'sourceApplicationIntegrationId must not be blank', 'version must not be null']"
     }
   }

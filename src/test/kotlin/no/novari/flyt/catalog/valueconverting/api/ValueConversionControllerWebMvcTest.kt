@@ -2,12 +2,14 @@ package no.novari.flyt.catalog.valueconverting.api
 
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.template.TestTemplateServices
+import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionRequest
 import no.novari.flyt.catalog.valueconverting.api.dto.ValueConversionResponse
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionNotFoundException
 import no.novari.flyt.catalog.valueconverting.api.exception.ValueConversionValidationException
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionFilter
 import no.novari.flyt.catalog.valueconverting.application.ValueConversionService
+import no.novari.flyt.catalog.web.GlobalExceptionHandler
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -71,7 +73,7 @@ class ValueConversionControllerWebMvcTest {
                 .standaloneSetup(
                     controller,
                     ValueConversionTemplateController(TestTemplateServices.archiveTemplateService()),
-                ).setControllerAdvice(ValueConversionExceptionHandler())
+                ).setControllerAdvice(GlobalExceptionHandler(ValidationErrorsFormattingService()))
                 .setMessageConverters(JacksonJsonHttpMessageConverter(objectMapper.rebuild()))
                 .setValidator(validator)
                 .build()
@@ -138,7 +140,7 @@ class ValueConversionControllerWebMvcTest {
     }
 
     @Test
-    fun `posting value conversion with missing required field should return unprocessable entity problem detail`() {
+    fun `posting value conversion with missing required field should return bad request problem detail`() {
         val requestBody =
             """
             {
@@ -156,11 +158,11 @@ class ValueConversionControllerWebMvcTest {
                     .principal(authentication)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(requestBody),
-            ).andExpect(status().isUnprocessableContent)
+            ).andExpect(status().isBadRequest)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Unprocessable Content"))
-            .andExpect(jsonPath("$.status").value(422))
-            .andExpect(jsonPath("$.detail").value("Validation error: 'displayName is required'"))
+            .andExpect(jsonPath("$.title").value("Bad Request"))
+            .andExpect(jsonPath("$.status").value(400))
+            .andExpect(jsonPath("$.detail").value("Missing or invalid value for 'displayName'"))
 
         verifyNoInteractions(authorizationService, valueConversionService)
     }
@@ -590,7 +592,7 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Bad Request"))
             .andExpect(jsonPath("$.status").value(400))
-            .andExpect(jsonPath("$.detail").value("Validation error: 'size' must be greater than or equal to 1"))
+            .andExpect(jsonPath("$.detail").value("Validation error: ['size must be greater than or equal to 1']"))
 
         verifyNoInteractions(authorizationService, valueConversionService)
     }
@@ -608,7 +610,7 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Bad Request"))
             .andExpect(jsonPath("$.status").value(400))
-            .andExpect(jsonPath("$.detail").value("Validation error: 'page' is required"))
+            .andExpect(jsonPath("$.detail").value("Validation error: ['page must not be null']"))
 
         verifyNoInteractions(authorizationService, valueConversionService)
     }
@@ -653,7 +655,7 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Bad Request"))
             .andExpect(jsonPath("$.status").value(400))
-            .andExpect(jsonPath("$.detail").value("Invalid value for request parameter 'createdAtFrom'"))
+            .andExpect(jsonPath("$.detail").value("Validation error: ['createdAtFrom has an invalid value']"))
 
         verifyNoInteractions(authorizationService, valueConversionService)
     }
@@ -676,7 +678,7 @@ class ValueConversionControllerWebMvcTest {
             .andExpect(jsonPath("$.status").value(400))
             .andExpect(
                 jsonPath("$.detail").value(
-                    "Validation error: createdAtFrom must be before or equal to createdAtTo",
+                    "Validation error: ['createdAtFrom must be before or equal to createdAtTo']",
                 ),
             )
 

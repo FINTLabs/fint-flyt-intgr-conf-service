@@ -93,7 +93,7 @@ class ConfigurationHttpContractTest {
                         configurationAccess,
                         configurationHistoryService,
                     ),
-                ).setControllerAdvice(ApiExceptionHandler())
+                ).setControllerAdvice(ApiExceptionHandler(ValidationErrorsFormattingService()))
                 .setCustomArgumentResolvers(PageableHandlerMethodArgumentResolver())
                 .setMessageConverters(JacksonJsonHttpMessageConverter(OBJECT_MAPPER.rebuild()))
                 .build()

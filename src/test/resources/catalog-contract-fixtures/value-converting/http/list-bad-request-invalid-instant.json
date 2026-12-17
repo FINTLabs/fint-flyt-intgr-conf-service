@@ -2,7 +2,7 @@
   "id": "value-converting/list/bad-request-invalid-instant",
   "domain": "value-converting",
   "surface": "GET /api/intern/value-convertings",
-  "description": "Et tidsparameter som ikke lar seg tolke som Instant gir en bindingsfeil, ikke en valideringsfeil, og dermed en annen feilmeldingsform.",
+  "description": "Et tidsparameter som ikke lar seg tolke som Instant gir en bindingsfeil. Meldingen nevner feltet, men ikke Java-typen eller verdien.",
   "request": {
     "method": "GET",
     "path": "/api/intern/value-convertings",
@@ -24,7 +24,7 @@
     "body": {
       "title": "Bad Request",
       "status": 400,
-      "detail": "Invalid value for request parameter 'createdAtFrom'"
+      "detail": "Validation error: ['createdAtFrom has an invalid value']"
     }
   }
 }

@@ -21,7 +21,7 @@
     "body": {
       "title": "Bad Request",
       "status": 400,
-      "detail": "Validation error: 'size' must be greater than or equal to 1"
+      "detail": "Validation error: ['size must be greater than or equal to 1']"
     }
   }
 }

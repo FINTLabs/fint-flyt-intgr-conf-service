@@ -14,6 +14,7 @@ import no.novari.flyt.catalog.discovery.model.dtos.IntegrationMetadataDto
 import no.novari.flyt.catalog.discovery.model.entities.InstanceValueMetadata
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
+import no.novari.flyt.catalog.web.GlobalExceptionHandler
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.params.ParameterizedTest
@@ -60,7 +61,7 @@ class IntegrationMetadataHttpContractTest {
                         ValidationErrorsFormattingService(),
                         authorizationService,
                     ),
-                ).setControllerAdvice(IntegrationMetadataRequestExceptionHandler())
+                ).setControllerAdvice(GlobalExceptionHandler(ValidationErrorsFormattingService()))
                 .setMessageConverters(JacksonJsonHttpMessageConverter(OBJECT_MAPPER.rebuild()))
                 .build()
     }
@@ -178,7 +179,7 @@ class IntegrationMetadataHttpContractTest {
                 whenever(integrationMetadataService.versionExists(any())).thenReturn(true)
             }
 
-            "discovery/post/unprocessable-validation-errors" -> {
+            "discovery/post/bad-request-validation-errors" -> {
                 requestIsRejectedBeforeServiceLayer()
             }
 

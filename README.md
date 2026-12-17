@@ -171,6 +171,9 @@ medietypen `application/problem+json`, med feilmeldingen i feltet `detail`.
 Klient-API-et gir `401 Unauthorized` ved manglende eller ugyldig token og `403 Forbidden` når tokenet
 tilhører en klient uten intern tilgang.
 
+Andre feil fra begge API-ene er `application/problem+json` med feilmeldingen i `detail`. Unntaket er
+konfigurasjonsendepunktene, som fortsatt svarer med `ApiErrorResponse` (`message`) til FFS-2485.
+
 ## Kafka
 
 Kafka settes opp med `fint-kafka-starter` og `flyt-kafka`. Topicen er en `NewTopic`-bønne, som

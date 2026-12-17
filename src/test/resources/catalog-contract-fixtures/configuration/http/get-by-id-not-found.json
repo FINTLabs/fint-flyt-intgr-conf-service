@@ -2,7 +2,7 @@
   "id": "configuration/get-by-id/not-found",
   "domain": "configuration",
   "surface": "GET /api/intern/konfigurasjoner/{id}",
-  "description": "Ukjent id gir 404 i ApiErrorResponse-format - ikke ProblemDetail, slik value-converting bruker. ResponseStatusException kastes uten reason, så message faller tilbake på exception.message, som er Spring sin egen '404 NOT_FOUND'-streng. Lite informativt, men dagens atferd.",
+  "description": "Ukjent id gir 404 i ApiErrorResponse-format - ikke ProblemDetail, slik value-converting bruker. ResponseStatusException kastes uten reason, så message er statusteksten.",
   "request": {
     "method": "GET",
     "path": "/api/intern/konfigurasjoner/123"
@@ -14,7 +14,7 @@
     "body": {
       "status": 404,
       "error": "Not Found",
-      "message": "404 NOT_FOUND",
+      "message": "Not Found",
       "path": "/api/intern/konfigurasjoner/123",
       "timestamp": "2026-01-15T09:00:00Z"
     }

@@ -27,7 +27,7 @@
     "body": {
       "title": "Bad Request",
       "status": 400,
-      "detail": "Validation error: createdAtFrom must be before or equal to createdAtTo"
+      "detail": "Validation error: ['createdAtFrom must be before or equal to createdAtTo']"
     }
   }
 }

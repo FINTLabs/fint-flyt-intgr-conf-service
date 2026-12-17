@@ -2,7 +2,7 @@
   "id": "integration/list/forbidden-unauthorized-source-application",
   "domain": "integration",
   "surface": "GET /api/intern/integrasjoner",
-  "description": "Ber brukeren eksplisitt om en kildeapplikasjon vedkommende ikke er autorisert for, svarer flaten 403 uten detail. ForbiddenWithoutBodyException er en ResponseStatusException uten reason, og GlobalExceptionHandler faller da tilbake på ProblemDetail.forStatus, som ikke setter detail - men responsen har fortsatt en body. Klassenavnet lover mer enn det holder. Merk kontrasten: uten sourceApplicationId filtreres listen stille i stedet for å avvise.",
+  "description": "Ber brukeren eksplisitt om en kildeapplikasjon vedkommende ikke er autorisert for, svarer flaten 403 med detail som nevner kildeapplikasjonen. Merk kontrasten: uten sourceApplicationId filtreres listen stille i stedet for å avvise.",
   "request": {
     "method": "GET",
     "path": "/api/intern/integrasjoner",
@@ -17,7 +17,8 @@
     "contentType": "application/problem+json",
     "body": {
       "title": "Forbidden",
-      "status": 403
+      "status": 403,
+      "detail": "You do not have permission to access or modify data that is related to source application with id=99"
     }
   }
 }

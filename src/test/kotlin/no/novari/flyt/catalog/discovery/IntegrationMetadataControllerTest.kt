@@ -4,7 +4,6 @@ import jakarta.validation.ConstraintViolation
 import jakarta.validation.Validator
 import no.novari.flyt.catalog.discovery.model.dtos.InstanceMetadataContentDto
 import no.novari.flyt.catalog.discovery.model.dtos.IntegrationMetadataDto
-import no.novari.flyt.catalog.discovery.model.entities.IntegrationMetadata
 import no.novari.flyt.catalog.security.AuthorizationService
 import no.novari.flyt.catalog.validation.ValidationErrorsFormattingService
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -21,7 +20,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
 import org.springframework.security.core.Authentication
 import org.springframework.web.server.ResponseStatusException
 
@@ -57,10 +55,10 @@ class IntegrationMetadataControllerTest {
 
     @Test
     fun `returns bad request when source application lookup has conflicting parameters`() {
-        val response: ResponseEntity<Collection<IntegrationMetadata>> =
-            controller.getIntegrationMetadataForSourceApplication()
+        val exception =
+            assertThrows<ResponseStatusException> { controller.getIntegrationMetadataForSourceApplication() }
 
-        assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
+        assertEquals(HttpStatus.BAD_REQUEST, exception.statusCode)
     }
 
     @Test

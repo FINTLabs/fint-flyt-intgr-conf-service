@@ -1,8 +1,8 @@
 {
-  "id": "integration/post/unprocessable-missing-fields",
+  "id": "integration/post/bad-request-missing-fields",
   "domain": "integration",
   "surface": "POST /api/intern/integrasjoner",
-  "description": "Manglende påkrevde felter gir 422 med alle feilene samlet i én melding, sortert alfabetisk. Flertallsformen 'Validation errors:' brukes når det er mer enn én.",
+  "description": "Manglende påkrevde felter gir 400 med alle feilene samlet i én melding, sortert alfabetisk. Flertallsformen 'Validation errors:' brukes når det er mer enn én.",
   "request": {
     "method": "POST",
     "path": "/api/intern/integrasjoner",
@@ -13,11 +13,11 @@
     }
   },
   "expectedResponse": {
-    "status": 422,
+    "status": 400,
     "contentType": "application/problem+json",
     "body": {
-      "title": "Unprocessable Content",
-      "status": 422,
+      "title": "Bad Request",
+      "status": 400,
       "detail": "Validation errors: ['destination must not be blank', 'sourceApplicationId must not be null', 'sourceApplicationIntegrationId must not be blank']"
     }
   }
