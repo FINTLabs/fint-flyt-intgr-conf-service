@@ -12,14 +12,11 @@
   },
   "expectedResponse": {
     "status": 403,
-    "contentType": "application/json",
-    "ignoredPaths": ["$.timestamp"],
+    "contentType": "application/problem+json",
     "body": {
+      "title": "Forbidden",
       "status": 403,
-      "error": "Forbidden",
-      "message": "Configuration is completed, and cannot be altered",
-      "path": "/api/intern/konfigurasjoner/1",
-      "timestamp": "2026-01-15T09:00:00Z"
+      "detail": "Configuration is completed, and cannot be altered"
     }
   }
 }

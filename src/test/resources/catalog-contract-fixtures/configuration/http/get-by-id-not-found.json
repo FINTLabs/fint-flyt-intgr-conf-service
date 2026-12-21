@@ -2,21 +2,17 @@
   "id": "configuration/get-by-id/not-found",
   "domain": "configuration",
   "surface": "GET /api/intern/konfigurasjoner/{id}",
-  "description": "Ukjent id gir 404 i ApiErrorResponse-format - ikke ProblemDetail, slik value-converting bruker. ResponseStatusException kastes uten reason, så message er statusteksten.",
+  "description": "Ukjent id gir 404 som ProblemDetail. ResponseStatusException kastes uten reason, så det er ingen detail.",
   "request": {
     "method": "GET",
     "path": "/api/intern/konfigurasjoner/123"
   },
   "expectedResponse": {
     "status": 404,
-    "contentType": "application/json",
-    "ignoredPaths": ["$.timestamp"],
+    "contentType": "application/problem+json",
     "body": {
-      "status": 404,
-      "error": "Not Found",
-      "message": "Not Found",
-      "path": "/api/intern/konfigurasjoner/123",
-      "timestamp": "2026-01-15T09:00:00Z"
+      "title": "Not Found",
+      "status": 404
     }
   }
 }

@@ -89,7 +89,7 @@ class ValueConversionHttpContractTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("httpContractFixtures")
-    fun `HTTP-kontrakten er uendret`(fixture: HttpContractFixture) {
+    fun `svarer som fixturen beskriver`(fixture: HttpContractFixture) {
         stubServiceLayerFor(fixture)
 
         HttpContractFixtureRunner(

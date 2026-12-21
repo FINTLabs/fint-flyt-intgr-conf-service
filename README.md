@@ -171,8 +171,8 @@ medietypen `application/problem+json`, med feilmeldingen i feltet `detail`.
 Klient-API-et gir `401 Unauthorized` ved manglende eller ugyldig token og `403 Forbidden` når tokenet
 tilhører en klient uten intern tilgang.
 
-Andre feil fra begge API-ene er `application/problem+json` med feilmeldingen i `detail`. Unntaket er
-konfigurasjonsendepunktene, som fortsatt svarer med `ApiErrorResponse` (`message`) til FFS-2485.
+Andre feil fra begge API-ene er `application/problem+json` med feilmeldingen i `detail`. Valideringsfeil i
+mappingen til en konfigurasjon (`422`) har i tillegg feilene i `errors[]` som `{ field, message }`.
 
 ## Kafka
 
@@ -222,9 +222,10 @@ API-et krever fortsatt gyldig JWT.
 
 ## Kontrakttester
 
-`src/test/resources/catalog-contract-fixtures` fastholder HTTP-kontrakten per domene (`configuration`,
-`discovery`, `integration` og `value-converting`) og hendelsen `integration-metadata-received`. En HTTP-fixture er
-en request og forventet respons i JSON, og `*HttpContractTest` kjører alle fixturene i domenet mot kontrolleren.
+`src/test/resources/catalog-contract-fixtures` beskriver HTTP-API-et per domene (`configuration`, `discovery`,
+`integration` og `value-converting`) og hendelsen `integration-metadata-received`. En HTTP-fixture er en request og
+forventet respons i JSON, og `*HttpContractTest` kjører alle fixturene i domenet mot kontrolleren. Endres kontrakten
+med vilje, oppdateres fixturene i samme endring, så endringen synes i diffen.
 En ny fixture uten oppsett i testen feiler. Kafka-fixturen er én innkommende hendelse, og
 `IntegrationMetadataKafkaContractTest` leser den slik tjenesten gjør.
 

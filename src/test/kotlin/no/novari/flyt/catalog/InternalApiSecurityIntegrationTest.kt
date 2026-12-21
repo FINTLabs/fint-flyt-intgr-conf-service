@@ -396,27 +396,27 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     }
 
     @Test
-    fun `gives 400 with the old body for invalid paging and sorting of configurations`() {
+    fun `gives 400 with problem details for invalid paging and sorting of configurations`() {
         givenUserToken()
         AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
         val base = "/api/intern/konfigurasjoner?sorteringRetning=ASC"
 
-        assertApiError(
+        assertProblem(
             call(HttpMethod.GET, "$base&side=0&antall=5&sorteringFelt=nope"),
             400,
             "Unknown sort property 'nope'",
         )
-        assertApiError(
+        assertProblem(
             call(HttpMethod.GET, "$base&side=0&antall=5&sorteringFelt="),
             400,
             "Validation error: ['sorteringFelt must not be blank']",
         )
-        assertApiError(
+        assertProblem(
             call(HttpMethod.GET, "$base&side=-1&antall=5&sorteringFelt=id"),
             400,
             "Validation error: ['side must be greater than or equal to 0']",
         )
-        assertApiError(
+        assertProblem(
             call(HttpMethod.GET, "$base&side=0&antall=0&sorteringFelt=id"),
             400,
             "Validation error: ['antall must be greater than or equal to 1']",
@@ -443,8 +443,8 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         )
         assertProblem(call(HttpMethod.POST, "/api/intern/metadata", "{bad"), 400, "Malformed request body")
         assertThat(call(HttpMethod.POST, "/api/intern/metadata", "{}").first).isEqualTo(400)
-        assertApiError(call(HttpMethod.POST, "/api/intern/konfigurasjoner", "{bad"), 400, "Malformed request body")
-        assertApiError(
+        assertProblem(call(HttpMethod.POST, "/api/intern/konfigurasjoner", "{bad"), 400, "Malformed request body")
+        assertProblem(
             call(HttpMethod.POST, "/api/intern/konfigurasjoner", "{}"),
             400,
             "Validation error: ['integrationId must not be null']",
@@ -522,18 +522,6 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         assertThat(contentType).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON)
         assertThat(body!!["status"].asInt()).isEqualTo(status)
         detail?.let { assertThat(body["detail"].asString()).isEqualTo(it) }
-    }
-
-    private fun assertApiError(
-        response: Triple<Int, MediaType?, JsonNode?>,
-        status: Int,
-        message: String,
-    ) {
-        val (actualStatus, contentType, body) = response
-        assertThat(actualStatus).isEqualTo(status)
-        assertThat(contentType).isEqualTo(MediaType.APPLICATION_JSON)
-        assertThat(body!!["status"].asInt()).isEqualTo(status)
-        assertThat(body["message"].asString()).isEqualTo(message)
     }
 
     private fun configuration(integrationId: Long?): Configuration =
