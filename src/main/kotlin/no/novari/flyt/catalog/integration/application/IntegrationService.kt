@@ -6,6 +6,7 @@ import no.novari.flyt.catalog.integration.api.dto.IntegrationPatchDto
 import no.novari.flyt.catalog.integration.api.dto.IntegrationPostDto
 import no.novari.flyt.catalog.integration.persistence.IntegrationRepository
 import no.novari.flyt.catalog.integration.persistence.entity.Integration
+import no.novari.flyt.catalog.integration.web.UnprocessableEntityException
 import no.novari.flyt.security.SourceApplication
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageImpl
@@ -181,7 +182,10 @@ class IntegrationService(
     }
 
     fun findActiveConfigurationIdByIntegrationId(integrationId: Long): Long? {
-        return integrationRepository.findByIdOrNull(integrationId)?.activeConfigurationId
+        return integrationRepository
+            .findByIdOrNull(integrationId)
+            ?.takeIf { it.state == Integration.State.ACTIVE }
+            ?.activeConfigurationId
     }
 
     fun save(integrationPostDto: IntegrationPostDto): IntegrationDto {
@@ -195,10 +199,17 @@ class IntegrationService(
         integrationPatchDto: IntegrationPatchDto,
     ): IntegrationDto {
         val integration = integrationRepository.getReferenceById(integrationId)
+        val state = integrationPatchDto.state ?: integration.state
+        val activeConfigurationId = integrationPatchDto.resolveActiveConfigurationId(integration.activeConfigurationId)
+
+        // A deactivation can clear the configuration after the controller validates the update.
+        if (state == Integration.State.ACTIVE && activeConfigurationId == null) {
+            throw UnprocessableEntityException("state cannot be set to ACTIVE without an active configuration")
+        }
 
         integrationPatchDto.destination?.let { integration.destination = it }
-        integrationPatchDto.state?.let { integration.state = it }
-        integrationPatchDto.activeConfigurationId?.let { integration.activeConfigurationId = it }
+        integration.state = state
+        integration.activeConfigurationId = activeConfigurationId
 
         return integrationMappingService.toDto(integrationRepository.save(integration))
     }

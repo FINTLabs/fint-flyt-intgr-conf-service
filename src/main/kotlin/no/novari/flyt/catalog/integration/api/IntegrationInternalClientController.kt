@@ -37,6 +37,15 @@ class IntegrationInternalClientController(
             sourceApplicationIntegrationId,
         ) ?: throw NotFoundException()
 
+    @Operation(summary = "Get the configuration ID for an active integration")
+    @ApiResponses(
+        value = [
+            ApiResponse(responseCode = "200", description = "Active integration and configuration found"),
+            ApiResponse(responseCode = "401", description = "Missing or invalid token"),
+            ApiResponse(responseCode = "403", description = "Client is not authorized"),
+            ApiResponse(responseCode = "404", description = "No active integration with a configuration found"),
+        ],
+    )
     @GetMapping("{integrationId}/aktiv-konfigurasjon-id")
     fun getActiveConfigurationId(
         @PathVariable integrationId: Long,
