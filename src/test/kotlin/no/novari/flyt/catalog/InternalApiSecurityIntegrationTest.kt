@@ -124,6 +124,67 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
     }
 
     @Test
+    fun `clears the active configuration on deactivation and allows selecting it again`() {
+        val integration = saved.first()
+        val configuration =
+            configurationRepository
+                .save(
+                    Configuration(
+                        integrationId = integration.id,
+                        integrationMetadataId = 1L,
+                        completed = true,
+                        mapping = ObjectMapping(),
+                    ),
+                ).also { savedConfigurations += it }
+        val configurationId = requireNotNull(configuration.id)
+        val integrationPath = "/api/intern/integrasjoner/${integration.id}"
+        val configurationLookupPath = "/api/intern-klient/integrasjoner/${integration.id}/aktiv-konfigurasjon-id"
+
+        AuthorizationServiceStub.sourceApplicationIds = "[$ACCESSIBLE_SOURCE_APPLICATION_ID]"
+        givenUserToken()
+        whenever(jwtDecoder.decode("client-token")).thenReturn(
+            Jwt
+                .withTokenValue("client-token")
+                .header("alg", "none")
+                .subject("test-client")
+                .audience(listOf("test-client"))
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(60))
+                .build(),
+        )
+
+        val activationBody = """{"state":"ACTIVE","activeConfigurationId":$configurationId}"""
+        assertThat(call(HttpMethod.PATCH, integrationPath, activationBody).first).isEqualTo(200)
+
+        val (deactivatedStatus, _, deactivated) = call(HttpMethod.PATCH, integrationPath, "{\"state\":\"DEACTIVATED\"}")
+        assertThat(deactivatedStatus).isEqualTo(200)
+        val deactivatedIntegration = requireNotNull(deactivated)
+        assertThat(deactivatedIntegration.path("state").asString()).isEqualTo("DEACTIVATED")
+        assertThat(deactivatedIntegration.path("activeConfigurationId").isNull).isTrue()
+
+        val (listStatus, _, listed) =
+            call(HttpMethod.GET, "/api/intern/integrasjoner?sourceApplicationId=$ACCESSIBLE_SOURCE_APPLICATION_ID")
+        assertThat(listStatus).isEqualTo(200)
+        val listedIntegration = requireNotNull(listed).path(0)
+        assertThat(listedIntegration.path("state").asString()).isEqualTo("DEACTIVATED")
+        assertThat(listedIntegration.path("activeConfigurationId").isNull).isTrue()
+        assertThat(call(HttpMethod.GET, configurationLookupPath, token = "client-token").first).isEqualTo(404)
+
+        val (configurationStatus, _, previousConfiguration) =
+            call(HttpMethod.GET, "/api/intern/konfigurasjoner/$configurationId")
+        assertThat(configurationStatus).isEqualTo(200)
+        assertThat(requireNotNull(previousConfiguration).path("completed").asBoolean()).isTrue()
+        assertProblem(call(HttpMethod.PATCH, integrationPath, "{\"state\":\"ACTIVE\"}"), 422)
+
+        val (reactivatedStatus, _, reactivated) = call(HttpMethod.PATCH, integrationPath, activationBody)
+        assertThat(reactivatedStatus).isEqualTo(200)
+        assertThat(requireNotNull(reactivated).path("state").asString()).isEqualTo("ACTIVE")
+        val (lookupStatus, _, lookup) = call(HttpMethod.GET, configurationLookupPath, token = "client-token")
+        assertThat(lookupStatus).isEqualTo(200)
+        assertThat(requireNotNull(lookup).asLong()).isEqualTo(configurationId)
+    }
+
+    @Test
     fun `filters by source applications and state before fetching pages`() {
         val requestedIds = listOf(ACCESSIBLE_SOURCE_APPLICATION_ID, OTHER_SOURCE_APPLICATION_ID)
         val unselectedId = 9003L
@@ -495,12 +556,13 @@ class InternalApiSecurityIntegrationTest : CatalogIntegrationTest() {
         method: HttpMethod,
         path: String,
         body: String? = null,
+        token: String = "token",
     ): Triple<Int, MediaType?, JsonNode?> =
         client()
             .method(method)
             .uri(path)
             .headers {
-                it.setBearerAuth("token")
+                it.setBearerAuth(token)
                 it.contentType = MediaType.APPLICATION_JSON
             }.let { request -> body?.let { request.body(it) } ?: request }
             .exchange { _, response ->

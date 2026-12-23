@@ -181,7 +181,10 @@ class IntegrationService(
     }
 
     fun findActiveConfigurationIdByIntegrationId(integrationId: Long): Long? {
-        return integrationRepository.findByIdOrNull(integrationId)?.activeConfigurationId
+        return integrationRepository
+            .findByIdOrNull(integrationId)
+            ?.takeIf { it.state == Integration.State.ACTIVE }
+            ?.activeConfigurationId
     }
 
     fun save(integrationPostDto: IntegrationPostDto): IntegrationDto {
@@ -198,7 +201,8 @@ class IntegrationService(
 
         integrationPatchDto.destination?.let { integration.destination = it }
         integrationPatchDto.state?.let { integration.state = it }
-        integrationPatchDto.activeConfigurationId?.let { integration.activeConfigurationId = it }
+        integration.activeConfigurationId =
+            integrationPatchDto.resolveActiveConfigurationId(integration.activeConfigurationId)
 
         return integrationMappingService.toDto(integrationRepository.save(integration))
     }

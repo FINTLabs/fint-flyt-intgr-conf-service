@@ -197,12 +197,20 @@ class IntegrationServiceTest {
 
     @Test
     fun `finds active configuration id by integration id`() {
-        val integration = Integration(activeConfigurationId = 1L)
+        val integration = Integration(state = Integration.State.ACTIVE, activeConfigurationId = 1L)
         whenever(integrationRepository.findById(1L)).thenReturn(Optional.of(integration))
 
         val result = integrationService.findActiveConfigurationIdByIntegrationId(1L)
 
         assertEquals(1L, result)
+    }
+
+    @Test
+    fun `does not return a configuration id for a deactivated integration`() {
+        val integration = Integration(state = Integration.State.DEACTIVATED, activeConfigurationId = 1L)
+        whenever(integrationRepository.findById(1L)).thenReturn(Optional.of(integration))
+
+        assertNull(integrationService.findActiveConfigurationIdByIntegrationId(1L))
     }
 
     @Test

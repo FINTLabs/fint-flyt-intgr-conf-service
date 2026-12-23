@@ -192,7 +192,7 @@ class IntegrationController(
                 destination = integrationPatchDto.destination ?: existingIntegration.destination,
                 state = integrationPatchDto.state ?: existingIntegration.state,
                 activeConfigurationId =
-                    integrationPatchDto.activeConfigurationId ?: existingIntegration.activeConfigurationId,
+                    integrationPatchDto.resolveActiveConfigurationId(existingIntegration.activeConfigurationId),
             )
 
         integrationUpdateValidationService.validate(integrationId, updatedIntegration)

@@ -154,7 +154,13 @@ mappet til `fint.flyt.authorization.sso.*`, og det er standardverdien for
 `GET /api/intern-klient/integrasjoner?sourceApplicationId={id}&sourceApplicationIntegrationId={id}`
 returnerer `200` med `state` lik `ACTIVE` eller `DEACTIVATED` for en kjent integrasjon og `404` for en
 ukjent integrasjon. `GET /api/intern-klient/integrasjoner/{integrationId}/aktiv-konfigurasjon-id`
-gir også `404` når integrasjonen mangler aktiv konfigurasjon. Lesesvarene har samme JSON-form som de tidligere Kafka-svarene.
+returnerer konfigurasjons-ID bare når integrasjonen har status `ACTIVE` og en valgt konfigurasjon.
+Oppslaget gir `404` for deaktiverte integrasjoner, også når en konfigurasjon er valgt.
+
+Bruk `PATCH /api/intern/integrasjoner/{id}` med `{"state":"DEACTIVATED"}` for å deaktivere en integrasjon.
+Oppdateringen fjerner koblingen til den aktive konfigurasjonen ved å sette `activeConfigurationId` til `null`.
+Konfigurasjonen ligger fortsatt under ferdigstilte versjoner. Velg en ferdigstilt versjon og send `state` lik `ACTIVE`
+sammen med valgt `activeConfigurationId` for å aktivere integrasjonen igjen.
 
 `GET /api/intern-klient/metadata?sourceApplicationId={id}&sourceApplicationIntegrationId={id}`
 returnerer `200 OK` med ett `IntegrationMetadataDto` for kombinasjonen i gjeldende organisasjon.
